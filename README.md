@@ -46,6 +46,14 @@ Hábitos: días fijos o **«veces por semana»** (`v`, 1 a 7, cualquier día; se
 
 Tareas: cada tarea admite **pasos** (subtareas, `s: [{t, h}]`) con contador en la lista y en el tablero.
 
+## Menú principal
+La pantalla Módulos muestra los favoritos arriba (los eliges con «Ordenar y fijar»; sin elegir, Inbox, Tareas, Hábitos y Notas) y después los que no están fijados, por grupo (Día a día, Estudio y trabajo, Salud, Dinero y fechas, Más herramientas, Sistema). Cada tarjeta lleva un número: en Inbox, lo que espera ordenarse; en Tareas, lo que pide atención (rojo si hay vencidas); en el resto, lo que ese módulo tiene pendiente en Hoy (ítems de su `hoy()` con `hecho: false`). En la PC, el menú lateral lista todo con los favoritos arriba y los grupos plegables (se recuerda cuáles). Favoritos y grupos plegados se guardan en cada dispositivo.
+
+Un módulo nuevo entra solo en «Más herramientas»; para ponerlo en otro grupo declara `grupo: "dia" | "est" | "salud" | "din" | "mas" | "sis"`, y para poner su propio número, `insignia()` que devuelve un número o `{n, alerta}`. No hay que tocar el núcleo.
+
+## Fechas
+Cobro y feriados con las reglas de Mi Recibo: la 1ª quincena se cobra el día 19 (o el siguiente día hábil) y la 2ª el 4º o 5º día hábil del mes siguiente; sábados, domingos y feriados no cuentan. Cierre de quincena (15 y último día) y fechas propias (cumpleaños, vencimientos) con repetición anual. Trae los feriados de 2026 y 2027 y se actualiza solo desde nolaborables.com.ar (una vez por mes, con internet; es lo único que sale a internet y se puede cargar a mano si no hay). Los de 2027 que trae la app son los de la ley, sin puentes. Sale en Hoy, en la revisión semanal y en los avisos, y se exporta a `.ics`. El aviso del cobro se apaga desde la misma pantalla si ya lo tenés como ingreso fijo en Finanzas. Los importes del sueldo siguen siendo cosa de Mi Recibo.
+
 ## Notas
 Markdown (títulos, listas, `- [ ]` tareas tildables, código, citas, enlaces), `#etiquetas`, `[[enlaces]]`, notas fijadas (salen en Hoy) y plantillas (clase, idea de app, reunión).
 

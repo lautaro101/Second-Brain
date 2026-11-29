@@ -65,6 +65,7 @@ SB.registrar({
     pend.filter(x => !x.f && !x.u && !x.e).slice(-3).forEach(x => out.push({t: x.t, s: x.p ? "#" + x.p : "Sin fecha", hecho: false, tocar: hecha(x)}));
     return out;
   },
+  insignia() { const h = hoyF(), pend = D().t.filter(x => !x.h); return {n: pend.filter(x => ["urgente", "prioridad"].includes(nivel(x, h))).length, alerta: pend.some(x => x.f && x.f < h)}; },   // el número del menú: lo que pide atención, rojo si hay vencidas
   buscar: q => D().t.filter(x => norm(x.t + " " + x.p).includes(norm(q))).map(x => ({t: x.t, s: (x.h ? "hecha" : x.f ? "vence " + dmy(x.f) : "pendiente") + (x.p ? " · #" + x.p : "")})),
   avisos: () => D().t.filter(x => !x.h && x.f).map(x => ({f: x.f, t: "Tarea", c: x.t, k: x.id, av: [...new Set([umbral(x), 1].filter(n => n >= 1))].sort((a, b) => b - a), hoy: true})),   // avisa al entrar en Prioridad (X días antes), el día antes y el mismo día
   semana() { const s = Date.now() - 7 * 864e5, h = hoyF(); return [D().t.filter(x => x.h > s).length + " tareas hechas en los últimos 7 días.", D().t.filter(x => !x.h && x.f && x.f < h).length + " vencidas sin hacer.", D().t.filter(x => !x.h).length + " pendientes en total.", D().t.filter(x => nivel(x, h) === "prioridad").length + " en prioridad (se acerca la fecha)."]; },

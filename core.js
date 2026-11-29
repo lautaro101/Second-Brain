@@ -130,6 +130,10 @@ const seguro = (m, f, ...a) => { try { return typeof m[f] === "function" ? m[f](
 const activos = () => SB.orden.map(id => SB.mods[id]).filter(m => !cfg().off.includes(m.id));
 const vn = v => String(v).split(".").map(Number), mayor = (a, b) => { const x = vn(a), y = vn(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 /* Lista de cambios desde la versión «de» (sin incluirla). Con «de» vacío (primera vez) devuelve solo la versión actual. */
+/* Historial de versiones en Ajustes: las últimas 3 a la vista y el resto adentro de un «ver todo» (en PC y en celu; el historial completo mide miles de píxeles). */
+SB.historialHtml = (h, vistas) => { h = Array.isArray(h) ? h : []; vistas = vistas || 3;
+  const fila = x => `<p><b>${esc(x[0])}</b> <small>${esc(x[1])}</small></p>`;
+  return h.slice(0, vistas).map(fila).join("") + (h.length > vistas ? `<details class="hist"><summary>Ver las ${h.length - vistas} versiones anteriores</summary>${h.slice(vistas).map(fila).join("")}</details>` : ""); };
 SB.novedades = de => { const h = self.APP_HISTORIAL || []; return de ? h.filter(x => mayor(x[0], de)) : h.slice(); };   // primera vez: todo lo que fue sumando la app; al actualizar: lo publicado desde tu versión
 function mostrarNovedades() { try {
   if (SB.bloqueado) return;
@@ -325,9 +329,55 @@ function pBuscar(el) {
     res.innerHTML = h || `<p class="vacio">Sin resultados.</p>`; };
   q.oninput = llenar; llenar(); if (window.matchMedia("(min-width:900px)").matches) q.focus();
 }
+/* ---------- Menú principal: grupos, favoritos y números ----------
+   Un módulo puede declarar `grupo` ("dia", "est", "salud", "din", "mas" o "sis") y, si quiere, `insignia()` (un número o {n, alerta}).
+   Sin `insignia`, el número es lo que ese módulo tiene pendiente en Hoy (los ítems de su hoy() con hecho: false). Los favoritos se guardan en este dispositivo, como los módulos activos. */
+const GRUPOS = [["dia", "Día a día"], ["est", "Estudio y trabajo"], ["salud", "Salud"], ["din", "Dinero y fechas"], ["mas", "Más herramientas"], ["sis", "Sistema"]];
+const GRUPO_DE = {notas: "dia", tareas: "dia", habitos: "dia", diario: "dia", estudio: "est", programacion: "est", tarjetas: "est", lectura: "est", objetivos: "est", entrenamiento: "salud", finanzas: "din", fechas: "din", colecciones: "mas", papelera: "sis"};
+const FAV_BASE = ["inbox", "tareas", "habitos", "notas"];   // hasta que elijas los tuyos
+const insignia = m => {
+  const v = seguro(m, "insignia");
+  if (v !== undefined) { const n = typeof v === "number" ? v : v && +v.n; return n > 0 ? {n: Math.min(99, Math.round(n)), alerta: !!(v && v.alerta)} : null; }
+  const it = seguro(m, "hoy"), n = Array.isArray(it) ? it.filter(x => x && x.hecho === false).length : 0; return n > 0 ? {n: Math.min(99, n), alerta: false} : null;
+};
+const entradas = () => {
+  const ni = inbox().length, g = m => GRUPOS.some(x => x[0] === m.grupo) ? m.grupo : GRUPO_DE[m.id] || "mas";
+  return [{id: "inbox", nombre: "Inbox", icono: "📥", ir: "#/inbox", grupo: "dia", ins: ni ? {n: Math.min(99, ni), alerta: false} : null}]
+    .concat(activos().map(m => ({id: m.id, nombre: m.nombre, icono: m.icono, ir: "#/" + m.id, grupo: g(m), ins: insignia(m)})))
+    .concat([{id: "semana", nombre: "Revisión semanal", icono: "🗓️", ir: "#/semana", grupo: "sis", ins: null}]);
+};
+const favIds = () => { const c = cfg(); return Array.isArray(c.fav) ? c.fav.filter(x => typeof x === "string") : FAV_BASE.slice(); };
+const favoritos = E => { E = E || entradas(); return favIds().map(id => E.find(e => e.id === id)).filter(Boolean); };
+const grupos = (E, sinFav) => { E = E || entradas(); const f = sinFav ? new Set(favoritos(E).map(e => e.id)) : null;   // sinFav: sin repetir los que ya están fijados arriba
+  return GRUPOS.map(([id, nombre]) => ({id, nombre, items: E.filter(e => e.grupo === id && !(f && f.has(e.id)))})).filter(g => g.items.length); };
+const guardarFav = a => { const c = cfg(); c.fav = a; poner("sb_cfg", c); };
+const alternarFav = id => { const a = favIds(), i = a.indexOf(id); if (i >= 0) a.splice(i, 1); else a.push(id); guardarFav(a); };
+const moverFav = (id, d) => {   // cambia de lugar con el favorito que se ve al lado (aunque haya uno apagado en el medio)
+  const a = favIds(), vis = favoritos().map(e => e.id), i = vis.indexOf(id), v = vis[i + (d < 0 ? -1 : 1)]; if (i < 0 || v === undefined) return;
+  const x = a.indexOf(id), y = a.indexOf(v); [a[x], a[y]] = [a[y], a[x]]; guardarFav(a);
+};
+SB.menu = {entradas, grupos, favoritos, alternarFav, mover: moverFav, insignia, GRUPOS};
+const insHtml = e => e.ins ? `<span class="ins${e.ins.alerta ? " al" : ""}" role="img" aria-label="${e.ins.n} ${e.id === "inbox" ? "sin ordenar" : "para hoy"}">${e.ins.n}</span>` : "";
+let editMenu = false;
 function pMas(el) {
-  const n = inbox().length;
-  el.innerHTML = `<div class="grilla">${activos().map(m => `<a class="mod" href="#/${esc(m.id)}"><i>${m.icono}</i>${esc(m.nombre)}</a>`).join("")}<a class="mod" href="#/inbox"><i>📥</i>Inbox${n ? " (" + n + ")" : ""}</a><a class="mod" href="#/semana"><i>🗓️</i>Revisión semanal</a></div>${SB.orden.length > activos().length ? `<p class="ayuda">Hay ${SB.orden.length - activos().length} ${SB.orden.length - activos().length === 1 ? "módulo apagado" : "módulos apagados"} en este dispositivo. Prendelos en <a href="#/ajustes">Ajustes → Módulos activos</a>.</p>` : ""}`;
+  const E = entradas(), F = favoritos(E), esFav = new Set(F.map(e => e.id)), edit = editMenu, apagados = SB.orden.length - activos().length;
+  const tarj = (e, enFav, i) => edit
+    ? `<div class="mod ed"><i>${e.icono}</i>${esc(e.nombre)}<div class="eb"><button data-a="fav" data-id="${esc(e.id)}" aria-pressed="${esFav.has(e.id)}" aria-label="${esFav.has(e.id) ? "Quitar de favoritos" : "Fijar en favoritos"}">${esFav.has(e.id) ? "⭐" : "☆"}</button>${enFav ? `<button data-a="fmov" data-d="-1" data-id="${esc(e.id)}" aria-label="Mover antes"${i === 0 ? " disabled" : ""}>◀</button><button data-a="fmov" data-d="1" data-id="${esc(e.id)}" aria-label="Mover después"${i === F.length - 1 ? " disabled" : ""}>▶</button>` : ""}</div></div>`
+    : `<a class="mod" href="${esc(e.ir)}"><i>${e.icono}</i>${esc(e.nombre)}${insHtml(e)}</a>`;
+  el.innerHTML = `<div class="fila-b mbar"><button data-a="editar">${edit ? "✔️ Listo" : "✏️ Ordenar y fijar"}</button></div>${edit ? `<p class="ayuda">Tocá ☆ para fijar un módulo arriba; con ◀ ▶ cambiás el orden de los fijados.</p>` : ""}
+    ${F.length || edit ? `<div class="gh">⭐ Favoritos</div>${F.length ? `<div class="grilla">${F.map((e, i) => tarj(e, true, i)).join("")}</div>` : `<p class="ayuda">Todavía no fijaste ninguno.</p>`}` : ""}
+    ${grupos(E, !edit).map(g => `<div class="gh">${esc(g.nombre)}</div><div class="grilla">${g.items.map(e => tarj(e, false, 0)).join("")}</div>`).join("")}
+    ${apagados > 0 ? `<p class="ayuda">Hay ${apagados} ${apagados === 1 ? "módulo apagado" : "módulos apagados"} en este dispositivo. Prendelos en <a href="#/ajustes">Ajustes → Módulos activos</a>.</p>` : ""}`;
+  eventos(el, {a: (a, n) => { if (a === "editar") editMenu = !editMenu; else if (a === "fav") alternarFav(n.dataset.id); else if (a === "fmov") moverFav(n.dataset.id, +n.dataset.d); pintar(); }});
+}
+/* En la PC el menú lateral lista todos los módulos (favoritos arriba, grupos que se pliegan); en el celu esa lista no se ve y se usa la pantalla Módulos. */
+const navCerrados = () => { try { const a = JSON.parse(localStorage.getItem("sb_nav_cerrados")); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+function navMods(r) {
+  const box = $("navmods"); if (!box) return;
+  const E = entradas(), F = favoritos(E), cer = navCerrados(), tope = box.scrollTop, on = e => e.id === r.id;
+  const li = e => `<a class="nm${on(e) ? " on" : ""}" href="${esc(e.ir)}"${on(e) ? ' aria-current="page"' : ""}><span class="nmi">${e.icono}</span><span class="nmt">${esc(e.nombre)}</span>${insHtml(e)}</a>`;
+  box.innerHTML = (F.length ? `<div class="ng">⭐ Favoritos</div>${F.map(li).join("")}` : "") + grupos(E).map(g => `<details data-g="${g.id}"${cer.includes(g.id) ? "" : " open"}><summary>${esc(g.nombre)}</summary>${g.items.map(li).join("")}</details>`).join("");
+  box.scrollTop = tope;
 }
 function pSemana(el) {
   let h = ""; const n = inbox().length;
@@ -360,7 +410,7 @@ function pAjustes(el) {
   <section class="card"><h3>Espacio</h3><p class="ayuda" id="espacio">Calculando…</p></section>
   <section class="card"><h3>Atajos en PC</h3><p><b>N</b> capturar · <b>Ctrl+K</b> buscar o ir a cualquier lado · <b>/</b> buscar · <b>H</b> Hoy · <b>Esc</b> cerrar · <b>Ctrl+Enter</b> guardar en el Inbox</p></section>
   <section class="card"><h3>Para después</h3>${(self.SB_PARA_DESPUES || []).map(x => `<p><b>${esc(x[0])}</b> <small>${esc(x[1])}</small></p>`).join("")}</section>
-  <section class="card"><h3>Versión ${esc(window.APP_VERSION)}</h3><div class="fila-b"><button data-a="buscarUpd">Buscar actualizaciones</button></div><small id="ultUpd">${leer("sb_ub", 0) ? "Última búsqueda: " + new Date(leer("sb_ub", 0)).toLocaleString("es-AR") : "Todavía no buscó actualizaciones"}</small>${(self.APP_HISTORIAL || []).map(x => `<p><b>${esc(x[0])}</b> <small>${esc(x[1])}</small></p>`).join("")}</section>`;
+  <section class="card"><h3>Versión ${esc(window.APP_VERSION)}</h3><div class="fila-b"><button data-a="buscarUpd">Buscar actualizaciones</button></div><small id="ultUpd">${leer("sb_ub", 0) ? "Última búsqueda: " + new Date(leer("sb_ub", 0)).toLocaleString("es-AR") : "Todavía no buscó actualizaciones"}</small>${SB.historialHtml(self.APP_HISTORIAL)}</section>`;
   const ext = $("ext"); SB.secciones.forEach(f => { try { const d = document.createElement("div"); ext.appendChild(d); f(d); } catch (e) { SB.fallos["ajustes"] = e.message; } });
   const mb = n => (n / 1048576).toFixed(n < 1048576 * 10 ? 1 : 0).replace(".", ",") + " MB";
   try { const st = navigator.storage; if (st && st.estimate) st.estimate().then(e => { const x = $("espacio"); if (x) x.textContent = "Ocupás " + mb(e.usage || 0) + " de unos " + mb(e.quota || 0) + " disponibles. " + (SB.almacen.motor() === "indexeddb" ? "Tus datos se guardan en IndexedDB." : "Este navegador solo permite localStorage (unos 5 MB)."); }).catch(() => {}); else $("espacio").textContent = SB.almacen.motor() === "indexeddb" ? "Tus datos se guardan en IndexedDB." : "Tus datos se guardan en localStorage (unos 5 MB)."; } catch (e) {}
@@ -398,9 +448,12 @@ function pintar() {
   if (!chequeado) { chequeado = true; const m = revisarArchivos(); if (m) { SB.fallos.archivos = m; SB.aviso("Faltan archivos por subir: mirá Ajustes"); } }   // con el PIN puesto no se dibuja nada hasta desbloquear
   const r = ruta(), app = $("app"), m = SB.mods[r.id] && !cfg().off.includes(r.id) ? SB.mods[r.id] : null, f = PANT[r.id] || (m && ((el, s) => m.pantalla(el, s)));
   if (!f) { location.hash = "#/hoy"; return; }
+  if (r.id !== "mas") editMenu = false;
+  navMods(r);
   const tt = m ? [m.icono, m.nombre] : TIT[r.id];
   $("top").innerHTML = `<span class="ic">${esc(tt[0])}</span><span class="tt">${esc(tt[1])}</span>`;
-  document.querySelectorAll("#nav [data-n]").forEach(a => a.classList.toggle("on", a.dataset.n === (PANT[r.id] ? r.id : "mas")));
+  const pc = window.matchMedia && window.matchMedia("(min-width:900px)").matches;   // en PC el módulo se resalta en la lista lateral; en el celu se resalta «Módulos»
+  document.querySelectorAll("#nav [data-n]").forEach(a => a.classList.toggle("on", a.dataset.n === (PANT[r.id] ? r.id : pc ? "" : "mas")));
   if (app.dataset.r !== r.id + "/" + r.sub) { app.classList.add("nueva"); clearTimeout(pintar.t); pintar.t = setTimeout(() => app.classList.remove("nueva"), 600); }   // la animación de entrada solo cuando cambiás de pantalla
   app.dataset.r = r.id + "/" + r.sub;
   app.dataset.p = PANT[r.id] ? r.id : "mod"; app.onclick = app.onchange = app.onsubmit = null;
@@ -414,8 +467,12 @@ SB.arrancar = function () {
   const I = {hoy: '<path d="M3.5 11 12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/>', mas: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>', buscar: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>', ajustes: '<circle cx="12" cy="12" r="3"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>'};
   const ni = k => `<span class="ni"><svg viewBox="0 0 24 24" aria-hidden="true">${I[k]}</svg></span>`;
   const marca = `<div class="marca"><svg viewBox="110 120 292 308" aria-hidden="true"><g stroke="#1c3556" stroke-width="14" stroke-linecap="round"><path d="M256 158 148 266M256 158l108 108M148 266h216M148 266l108 108M364 266 256 374M148 266l12 128M364 266l-12 128M160 394l96-20M256 374l96 20"/></g><g fill="#2a7a5c"><circle cx="148" cy="266" r="24"/><circle cx="364" cy="266" r="24"/><circle cx="256" cy="374" r="24"/><circle cx="160" cy="394" r="24"/><circle cx="352" cy="394" r="24"/></g><circle cx="256" cy="158" r="32" fill="#1c3556"/></svg>Second Brain</div>`;
-  $("nav").innerHTML = marca + `<a href="#/hoy" data-n="hoy">${ni("hoy")}<span>Hoy</span></a><a href="#/mas" data-n="mas">${ni("mas")}<span>Módulos</span></a><button id="fab" aria-label="Capturar rápido"><span>＋</span><span class="fl">Capturar <kbd>N</kbd></span></button><a href="#/buscar" data-n="buscar">${ni("buscar")}<span>Buscar</span></a><a href="#/ajustes" data-n="ajustes">${ni("ajustes")}<span>Ajustes</span></a>`;
+  $("nav").innerHTML = marca + `<a href="#/hoy" data-n="hoy">${ni("hoy")}<span>Hoy</span></a><a href="#/mas" data-n="mas">${ni("mas")}<span>Módulos</span></a><button id="fab" aria-label="Capturar rápido"><span>＋</span><span class="fl">Capturar <kbd>N</kbd></span></button><a href="#/buscar" data-n="buscar">${ni("buscar")}<span>Buscar</span></a><div id="navmods"></div><a href="#/ajustes" data-n="ajustes">${ni("ajustes")}<span>Ajustes</span></a>`;
   $("fab").onclick = abrirCaptura;
+  $("navmods").addEventListener("toggle", e => {   // se recuerda qué grupos dejaste plegados
+    const d = e.target; if (!d || !d.dataset || !d.dataset.g) return; const a = navCerrados().filter(x => x !== d.dataset.g); if (!d.open) a.push(d.dataset.g);
+    try { localStorage.setItem("sb_nav_cerrados", JSON.stringify(a)); } catch (x) {}
+  }, true);
   document.addEventListener("keydown", e => {
     if (SB.bloqueado) return;
     if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") { e.preventDefault(); if (!$("kbar")) { const s = $("sheet"); if (s) { s.hidden = true; s.innerHTML = ""; } abrirBuscador(); } return; }

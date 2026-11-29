@@ -43,7 +43,7 @@ test("editar fijos: los meses ya pagados y sus gastos no cambian; lo nuevo vale 
   SB.datos("finanzas").f[0].pag = {}; SB.datos("finanzas").g = []; SB.mods.finanzas.hoy()[0].tocar(); assert.equal(SB.datos("finanzas").g[0].a, 40000000); assert.equal(SB.datos("finanzas").g[0].n, "Alquiler nuevo");
 });
 test("editar fijos: Hoy y los avisos usan el día y el monto nuevos", () => {
-  const {SB} = abrir(), d = hoyD(SB); SB.datos("finanzas").f.push({id: "a", n: "Alquiler", d: d === 28 ? 27 : 28, a: 100, v: 0, pag: {}}); assert.equal(SB.mods.finanzas.hoy().filter(x => x.t === "Alquiler").length, d >= 25 && d <= 28 ? 1 : 0);
+  const {SB} = abrir(), d = hoyD(SB); SB.datos("finanzas").f.push({id: "a", n: "Alquiler", d: d === 28 ? 27 : 28, a: 100, v: 0, pag: {}}); assert.equal(SB.mods.finanzas.hoy().filter(x => x.t === "Alquiler").length, d >= 25 ? 1 : 0);   // del 25 en adelante el fijo del 28 está cerca o ya venció («Atrasado»), y sigue en Hoy
   const el = abrirEdicion(SB, "a"); guardarEd(el, "a", {n: campo("Alquiler"), d: campo(String(d)), a: campo("1500")});
   assert.match(SB.mods.finanzas.hoy().find(x => x.t === "Alquiler").s, /Vence hoy · \$ 1\.500/); assert.equal(J(SB.mods.finanzas.avisos())[0].c, "$ 1.500");
 });
