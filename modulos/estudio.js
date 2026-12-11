@@ -4,7 +4,7 @@
    (cada materia puede tener st estado "c"|"r"|"a" y co correlativas [ids de materias que hay que aprobar antes])
    s sesiones       {id, m id de materia, f fecha AAAA-MM-DD, min minutos, c creada}
    El reloj en marcha vive en este dispositivo (clave sb_estudio_reloj) y no se sincroniza. Las notas de clase se crean en Notas con la etiqueta #clase #nombre-de-la-materia.
-   «Resumir o desarrollar un texto» (1.39.0): ver el bloque de más abajo; no guarda datos propios, solo crea notas con #resumen o #desarrollo. */
+   «Resumir, desarrollar o traducir un texto» (1.39.0; traducir desde 1.40.0; guía para desarrollar desde 1.41.0): ver el bloque de más abajo; no guarda datos propios, solo crea notas con #resumen, #desarrollo, #guia o #traduccion. */
 (function () {
 const {esc, norm, ymd, uid, sumar, dias, dmy, eventos} = SB.u, D = () => SB.datos("estudio");
 const TIPO = {parcial: "Parcial", final: "Final", entrega: "Entrega"}, AV = {parcial: [7, 3, 1], final: [7, 3, 1], entrega: [3, 1]};
@@ -31,15 +31,17 @@ let tic = 0;   // temporizador que mueve el reloj en pantalla
 const guardar = () => SB.guardar("estudio");
 const sesion = (m, min, f) => { D().s.unshift({id: uid(), m, f: f || ymd(), min, c: Date.now()}); guardar(); };
 
-/* ======================= Resumir o desarrollar un texto (1.39.0) =======================
+/* ======================= Resumir, desarrollar o traducir un texto (1.39.0; traducir, 1.40.0; guía, 1.41.0) =======================
    Material de estudio desde .txt, .md, .docx o .pdf (los lectores son los de Tarjetas) o escrito a mano, en cualquier idioma.
    - Resumir sin IA: elige las frases más importantes del propio texto (extractivo; sin diccionarios, así que sirve para cualquier idioma, incluidos los que no separan palabras con espacios).
    - Con IA local (Ajustes → IA local): resume reescribiendo, desarrolla o traduce; los textos largos se hacen por partes y se unen.
+   - Guía para desarrollar (1.41.0), sin IA: saca las palabras clave del texto, agrupa las oraciones por tema y arma, para cada tema, la frase central y preguntas para que el desarrollo lo escribas vos (o se lo pidas a una IA). No inventa ni explica nada: solo ordena lo que ya está en tu texto.
+   - Traducir a español (1.40.0): detecta solo el idioma del texto (por la escritura y por las palabras más comunes de cada idioma; si no está seguro, no adivina) y lo traduce con la IA local, por partes si es largo. Si el texto ya está en español lo avisa. Sin IA no se puede traducir.
    - «Copiar pedido para una IA»: el mismo pedido listo para pegar en una conversación.
-   El resultado se puede guardar en Notas (#resumen o #desarrollo, y la etiqueta de la materia si elegiste una). El borrador y el resultado viven en memoria: no se guardan hasta que tocás «Guardar en Notas». */
-const MAXTX = 100000, RS_TIT = {resumir: "Resumen", desarrollar: "Desarrollo"}, RS_LARGO = {corto: "Corto", medio: "Medio", largo: "Largo"};
+   El resultado se puede guardar en Notas (#resumen, #desarrollo, #guia o #traduccion, y la etiqueta de la materia si elegiste una). El borrador y el resultado viven en memoria: no se guardan hasta que tocás «Guardar en Notas». */
+const MAXTX = 100000, RS_TIT = {resumir: "Resumen", desarrollar: "Desarrollo", guia: "Guía", traducir: "Traducción"}, RS_ETQ = {resumir: "resumen", desarrollar: "desarrollo", guia: "guia", traducir: "traduccion"}, RS_BTN = {resumir: "Resumir", desarrollar: "Desarrollar", guia: "Armar guía", traducir: "Traducir"}, GUIA_MAX = {corto: 6, medio: 12, largo: 24}, RS_LARGO = {corto: "Corto", medio: "Medio", largo: "Largo"};
 const RS_IDIOMA = [["", "Igual que el texto"], ["español", "Español"], ["inglés", "Inglés"], ["portugués", "Portugués"], ["francés", "Francés"], ["alemán", "Alemán"], ["italiano", "Italiano"]];
-const rs = {texto: "", nombre: "", modo: "resumir", largo: "medio", mat: "", idioma: "", res: null, trab: null, msg: "", err: false, cargando: false};
+const rs = {texto: "", nombre: "", modo: "resumir", largo: "medio", mat: "", idioma: "", res: null, trab: null, msg: "", err: false, cargando: false, forzable: false, forzar: false};
 const FIN = ".!?…。！？", CIERRE = "\"'”’»」』）)]", CJK = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u0e00-\u0e7f]/;
 /* Oraciones: corta en . ! ? … 。 ！ ？ (no en «3.5» ni «www.sitio.com») y en cada renglón; si lo que sigue empieza en minúscula (etc., p. ej.) se vuelve a unir. */
 function oraciones(texto) {
@@ -60,15 +62,16 @@ function oraciones(texto) {
   return out.map(o => o.s);
 }
 /* Términos de una oración: palabras sin tildes y acortadas a 6 letras (agrupa «estudio», «estudiar», «estudiantes»); en chino, japonés y tailandés, pares de caracteres. */
-function terminos(s) {
+function terminosPares(s) {   // [[término acortado, palabra tal cual estaba escrita]]
   const out = [];
   (String(s).toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || []).forEach(w => {
-    if (CJK.test(w)) { const cs = Array.from(w); if (cs.length < 2) out.push(w); else for (let i = 0; i + 1 < cs.length; i++) out.push(cs[i] + cs[i + 1]); return; }
-    w = w.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); if (w.length < 3 && !/\d/.test(w)) return;
-    out.push(w.length > 6 ? w.slice(0, 6) : w);
+    if (CJK.test(w)) { const cs = Array.from(w); if (cs.length < 2) out.push([w, w]); else for (let i = 0; i + 1 < cs.length; i++) out.push([cs[i] + cs[i + 1], cs[i] + cs[i + 1]]); return; }
+    const o = w; w = w.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); if (w.length < 3 && !/\d/.test(w)) return;
+    out.push([w.length > 6 ? w.slice(0, 6) : w, o]);
   });
   return out;
 }
+const terminos = s => terminosPares(s).map(x => x[0]);
 const RS_CUPO = {corto: [0.08, 3, 5], medio: [0.18, 5, 10], largo: [0.3, 8, 20]};
 /* Resumen sin IA: puntúa cada oración por cuánto pesan sus términos repetidos en todo el texto (los que están en casi todas las oraciones, como «de» o «the», casi no pesan),
    saltea las que repiten lo ya elegido y devuelve las mejores en el orden original. */
@@ -85,12 +88,89 @@ function resumirLocal(texto, largo) {
   for (const i of rezago) { if (elegidas.length >= k) break; elegidas.push(i); }
   return {items: elegidas.sort((a, b) => a - b).map(i => S[i]), total: n, igual: false};
 }
+/* Detectar el idioma (1.40.0). Sin internet ni diccionarios grandes: primero mira la escritura (cirílico, kana, hangul, árabe…) y, si es alfabeto latino, cuenta las palabras más comunes de cada idioma (el, the, der, le…).
+   Devuelve {cod, n nombre, seguro} o null si no puede (texto muy corto o idiomas parejos): prefiere decir «no sé» a adivinar. */
+const ESCRITURAS = [["kana", /[\u3040-\u30ff]/gu], ["han", /[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/gu], ["hangul", /[\u1100-\u11ff\uac00-\ud7af]/gu], ["cirilico", /[\u0400-\u04ff]/gu], ["arabe", /[\u0600-\u06ff]/gu], ["hebreo", /[\u0590-\u05ff]/gu], ["griego", /[\u0370-\u03ff]/gu], ["tailandes", /[\u0e00-\u0e7f]/gu], ["devanagari", /[\u0900-\u097f]/gu], ["latino", /\p{Script=Latin}/gu]];
+const IDIOMAS_LAT = {
+  es: ["español", "el la los las de del que y en un una es por con para no se su al lo como más pero sus le ya este sí porque esta entre cuando muy sin sobre también me hasta hay donde quien desde todo nos todos les ni contra otros ese eso ante ellos esto antes algunos unos yo otro otra tanto estos mucho nada cual poco ella son fue ser está están era han ha había tiene tienen"],
+  en: ["inglés", "the of and to in is that it for as with was on be by this are from or an at not have but which you they his her has had we been will would there their what all were when can said if more one about out up so do them into than its who also these other our time only may some could now over such after most any new two first where just like even because how well those then through between before"],
+  pt: ["portugués", "os as de do da dos das que e em um uma é por com para não se sua ao como mais mas seu já ou este isso também porque entre quando muito sem sobre até onde quem desde todo nós durante todos eles são foi ser está estão pelo pela nos na no nas uns mesmo ela ele você tem têm era foram há"],
+  fr: ["francés", "le la les de des du un une et est en que qui dans pour pas sur au aux avec ce cette ces il elle ils elles nous vous je tu on ne se son sa ses leur leurs mais ou où donc car plus par comme tout tous être avoir fait sont été très aussi bien sans sous entre chez"],
+  de: ["alemán", "der die das und ist in den von zu mit sich des auf für nicht ein eine als auch es an werden aus er hat dass sie nach wird bei einer um am sind noch wie einem über einen so zum war haben nur oder aber vor zur bis mehr durch man sein wurde sei hier ihre dem"],
+  it: ["italiano", "il lo la gli le di del della dei delle che e in un una è per con non si su al come più ma suo sua anche perché quando molto senza sopra fino dove chi da tutto noi durante tutti loro sono stato essere nel nella nei questo questa quello cui ha hanno ci"]
+};
+const PAL_LAT = Object.keys(IDIOMAS_LAT).map(c => ({c, n: IDIOMAS_LAT[c][0], w: new Set(IDIOMAS_LAT[c][1].split(" "))}));
+function detectarIdioma(texto) {
+  const m = String(texto || "").replace(/https?:\/\/\S+/g, " ").slice(0, 6000), cuenta = {}; let total = 0;
+  ESCRITURAS.forEach(([k, re]) => { cuenta[k] = (m.match(re) || []).length; total += cuenta[k]; });
+  if (total < 3) return null;
+  const sh = k => cuenta[k] / total, hay = re => (m.match(re) || []).length;
+  if (sh("kana") + sh("han") > 0.3) return cuenta.kana > 0.05 * (cuenta.kana + cuenta.han) ? {cod: "ja", n: "japonés", seguro: true} : {cod: "zh", n: "chino", seguro: true};
+  if (sh("hangul") > 0.3) return {cod: "ko", n: "coreano", seguro: true};
+  if (sh("cirilico") > 0.3) { const uk = hay(/[іїєґІЇЄҐ]/g), ru = hay(/[ыэёъЫЭЁЪ]/g); return uk >= 2 && uk > ru ? {cod: "uk", n: "ucraniano", seguro: true} : {cod: "ru", n: "ruso", seguro: ru > 0}; }
+  if (sh("arabe") > 0.3) return hay(/[پچژگ]/g) ? {cod: "fa", n: "persa", seguro: true} : {cod: "ar", n: "árabe", seguro: true};
+  if (sh("hebreo") > 0.3) return {cod: "he", n: "hebreo", seguro: true};
+  if (sh("griego") > 0.3) return {cod: "el", n: "griego", seguro: true};
+  if (sh("tailandes") > 0.3) return {cod: "th", n: "tailandés", seguro: true};
+  if (sh("devanagari") > 0.3) return {cod: "hi", n: "hindi", seguro: true};
+  const toks = m.toLowerCase().match(/\p{L}+/gu) || []; if (toks.length < 4) return null;
+  const extra = {es: hay(/[ñ¿¡]/g), pt: hay(/[ãõ]/g), de: hay(/ß/g)};
+  const pun = PAL_LAT.map(x => { let h = extra[x.c] || 0; toks.forEach(w => { if (x.w.has(w)) h++; }); return {c: x.c, n: x.n, h}; }).sort((a, b) => b.h - a.h), a = pun[0], b = pun[1], r = a.h / toks.length;
+  if (a.h < 2 || r < 0.1 || a.h < b.h * 1.15) return null;
+  return {cod: a.c, n: a.n, seguro: a.h >= 3 && a.h >= b.h * 1.3 && r >= 0.15};
+}
+/* Guía para desarrollar (1.41.0), sin IA. Usa el mismo peso de términos que el resumen: las palabras que se repiten (y no son de las comunes de cada idioma) son los temas.
+   Cada tema junta las oraciones donde aparece; si el texto son viñetas sueltas sin palabras repetidas, cada viñeta es un punto. Por punto devuelve la frase central, las palabras relacionadas y preguntas para desarrollarlo.
+   Las preguntas se eligen por pistas del español («es el», «porque», «pero», números…); en otros idiomas salen las genéricas. Devuelve {puntos, total, omitidas, txt}. */
+const TODAS_PAL = new Set(PAL_LAT.reduce((a, x) => a.concat([...x.w]), []));
+const GUIA_PREG = [
+  [/\b(se define como|se llama|se denomina|consiste en|significa|es el|es la|es un|es una|son los|son las)\b|^(?:[-*•·]|\d+[.)])?\s*[^:]{2,40}:\s/i, t => "¿Qué es «" + t + "» y en qué se diferencia de lo parecido?"],
+  [/\b(porque|por eso|por lo tanto|debido a|se debe a|provoca|ocasiona|ya que|como resultado|causa)\b/i, () => "¿Cuál es la causa y cuál es la consecuencia?"],
+  [/\b(pero|sin embargo|en cambio|a diferencia|mientras que|aunque)\b/i, () => "¿Qué contraste o diferencia hay, y por qué?"],
+  [/\b(primero|luego|después|finalmente|etapas?|fases?|pasos?)\b/i, () => "¿Cuáles son los pasos, en orden?"],
+  [/\d/, () => "¿Por qué importa este dato (cifra o fecha) y de dónde sale?"]
+];
+const VINETA = /^(?:[-*•·]|\d+[.)])\s+/;
+function guiaLocal(texto, largo) {
+  const S = oraciones(texto), n = S.length, vacio = {puntos: [], total: n, omitidas: 0, txt: ""}; if (n < 2) return vacio;
+  const k = Math.min(n, GUIA_MAX[largo] || GUIA_MAX.medio), P = S.map(terminosPares), tf = new Map(), df = new Map(), forma = new Map();
+  P.forEach(ps => { ps.forEach(([t, w]) => { tf.set(t, (tf.get(t) || 0) + 1); const f = forma.get(t) || new Map(); f.set(w, (f.get(w) || 0) + 1); forma.set(t, f); }); new Set(ps.map(x => x[0])).forEach(t => df.set(t, (df.get(t) || 0) + 1)); });
+  const comun = t => { let b = "", c = 0; forma.get(t).forEach((v, w) => { if (v > c || (v === c && w.length > b.length)) { b = w; c = v; } }); return b; };
+  const esStop = t => TODAS_PAL.has(comun(t)), peso = t => { const f = tf.get(t); return f >= 2 && !esStop(t) ? (1 + Math.log(f)) * Math.log((n + 1) / df.get(t)) : 0; };
+  const sets = P.map(ps => new Set(ps.map(x => x[0]))), libre = new Set(S.map((s, i) => i)), puntos = [];
+  /* ¿Son apuntes (viñetas o renglones cortos) o prosa? En apuntes cada renglón es una idea; en prosa solo cuentan las oraciones con algún término que se repite (las de relleno, como «Hoy es martes», se dejan). */
+  const lineas = String(texto).split(/\n+/).map(x => x.trim()).filter(Boolean), conVineta = lineas.filter(l => VINETA.test(l)).length, largos = S.map(s => s.split(/\s+/).length).sort((a, b) => a - b);
+  const apuntes = conVineta >= lineas.length / 2 || largos[Math.floor(largos.length / 2)] <= 8;
+  const cand = [...tf.keys()].filter(t => peso(t) > 0).sort((a, b) => peso(b) * tf.get(b) - peso(a) * tf.get(a) || (a < b ? -1 : 1));
+  for (const t of cand) { if (puntos.length >= k) break; const ids = [...libre].filter(i => sets[i].has(t)); if (ids.length < 2) continue; ids.forEach(i => libre.delete(i)); puntos.push({tema: t, ids}); }
+  let omitidas = 0;
+  [...libre].forEach(i => {   // oraciones sueltas: cada una es un punto; si dice «Tema: explicación», el tema es lo de antes de los dos puntos
+    const ts = [...sets[i]].filter(x => !esStop(x)); if (ts.length < 2 || (!apuntes && !ts.some(x => peso(x) > 0))) return;
+    if (puntos.length >= k) { omitidas++; return; }
+    const m = S[i].match(/^(?:[-*•·]|\d+[.)])?\s*([^:.]{2,40}):\s/), pre = m ? new Set(terminos(m[1])) : null, base = m ? ts.filter(x => pre.has(x)) : ts;
+    puntos.push({tema: (base.length ? base : ts).reduce((a, b) => comun(b).length > comun(a).length ? b : a), etq: m ? m[1].trim() : "", excl: pre, ids: [i]});
+  });
+  puntos.sort((a, b) => a.ids[0] - b.ids[0]);
+  const pts = i => [...sets[i]].reduce((a, x) => a + peso(x), 0) / Math.sqrt(P[i].length || 1);
+  const lista = puntos.map(pt => {
+    const frase = S[pt.ids.reduce((a, b) => pts(b) > pts(a) ? b : a)].replace(VINETA, ""), cl = new Map();
+    pt.ids.forEach(i => sets[i].forEach(x => { if (x !== pt.tema && !(pt.excl && pt.excl.has(x)) && !esStop(x)) cl.set(x, (cl.get(x) || 0) + 1); }));
+    const claves = [...cl.keys()].sort((a, b) => peso(b) * cl.get(b) - peso(a) * cl.get(a) || comun(b).length - comun(a).length || (a < b ? -1 : 1)).slice(0, 3).map(comun), tema = pt.etq || comun(pt.tema), grupo = pt.ids.map(i => S[i]).join(" ");
+    const preg = GUIA_PREG.filter(g => g[0].test(grupo)).slice(0, 2).map(g => g[1](tema)); if (!preg.length) preg.push("¿Cómo funciona «" + tema + "»?"); preg.push("Un ejemplo para explicarlo con tus palabras.");
+    return {tema, claves, frase, mas: pt.ids.length - 1, preguntas: preg};
+  });
+  if (!lista.length) return vacio;
+  const top = cand.slice(0, 8).map(comun);
+  const txt = (top.length >= 3 ? "**Palabras clave:** " + top.join(" · ") + "\n\n" : "") + lista.map((x, i) => "## " + (i + 1) + ". " + x.tema + "\n" + (x.claves.length ? "**Relacionado:** " + x.claves.join(" · ") + "\n" : "") + "> " + x.frase + "\n" + (x.mas ? (x.mas === 1 ? "*Hay otra oración sobre esto en tu texto.*" : "*Hay otras " + x.mas + " oraciones sobre esto en tu texto.*") + "\n" : "") + x.preguntas.map(q => "- [ ] " + q).join("\n")).join("\n\n");
+  return {puntos: lista, total: n, omitidas, txt};
+}
 /* Pedidos para la IA y para pegar en cualquier chat. */
 const SISTEMA_RS = "Sos un docente que ayuda a estudiar y trabajás con textos en cualquier idioma. Usás solo la información del texto: no inventes datos, cifras, nombres ni citas. Respondés en Markdown, sin saludos ni comentarios sobre lo que hiciste.";
 const LARGO_RES = {corto: "un resumen breve: de 3 a 5 viñetas con lo esencial", medio: "un resumen de 6 a 10 viñetas (o dos párrafos cortos) con las ideas principales", largo: "un resumen detallado, con subtítulos «##» por tema y viñetas que conserven las definiciones, fechas, cifras y nombres importantes"};
 const LARGO_DES = {corto: "una explicación breve y clara, de unos pocos párrafos", medio: "una explicación completa, ordenada en secciones con subtítulos «##»", largo: "una explicación extensa y profunda, con subtítulos «##», el porqué de cada idea y un ejemplo corto cuando ayude"};
 const idiomaDe = id => id ? "Escribí el resultado en " + id + "." : "Escribí el resultado en el mismo idioma del texto (si mezcla idiomas, el que predomine).";
-function instruccion(modo, largo, idioma, parte) {
+function instruccion(modo, largo, idioma, parte) {   // al traducir, «idioma» es el idioma de origen (vacío si no se sabe)
+  if (modo === "traducir") return "Traducí este texto al español" + (idioma ? " (está escrito en " + idioma + ")" : " (detectá vos en qué idioma está)") + ". Traducilo completo y fiel: sin resumir, sin explicar y sin agregar nada. Mantené el formato (títulos, viñetas, numeración, tablas y negritas). No traduzcas el código, las fórmulas, las direcciones web ni los nombres propios, y si alguna parte ya está en español, dejala tal cual. Usá un español claro y natural. Respondé solo con la traducción, en Markdown.";
   if (modo === "desarrollar") return "Desarrollá este material de estudio: tomá las ideas, apuntes o viñetas del texto y explicalos con más detalle, en prosa clara. Quiero " + (LARGO_DES[largo] || LARGO_DES.medio) + ". Definí los términos técnicos. Si sumás una explicación o un ejemplo que no está en el texto, marcalo con «(extra)». " + idiomaDe(idioma) + " Respondé en Markdown.";
   if (parte) return "Resumí esta parte de un texto más largo en viñetas, conservando las ideas, definiciones, fechas, cifras y nombres importantes. No agregues nada que no esté. " + idiomaDe("") + " Respondé en Markdown.";
   return "Hacé " + (LARGO_RES[largo] || LARGO_RES.medio) + ". Usá solo lo que dice el texto. " + idiomaDe(idioma) + " Respondé en Markdown.";
@@ -108,10 +188,10 @@ function partir(texto, n) {
   if (cur) out.push(cur); const res = [];   // un trozo muy corto se une al anterior en vez de perderse
   out.forEach(c => { if (res.length && c.length < 200) res[res.length - 1] += "\n" + c; else res.push(c); }); return res;
 }
-/* Con IA local. Resumir: cada parte se resume y, si hubo varias, se unen en un resumen final. Desarrollar: cada parte se desarrolla y se van pegando. */
+/* Con IA local. Resumir: cada parte se resume y, si hubo varias, se unen en un resumen final. Desarrollar y traducir: cada parte se procesa y se van pegando. */
 async function procesarConIA(texto, op) {
   const I = window.SB && SB.ia && SB.ia.disponible() ? SB.ia : null; if (!I) throw new Error("La IA no está activada: activala en Ajustes → IA local.");
-  const des = op.modo === "desarrollar", todas = partir(texto, des ? 3000 : 6000), usar = todas.slice(0, des ? 10 : 14), sis = {role: "system", content: SISTEMA_RS}, hay = usar.length > 1;
+  const des = op.modo !== "resumir", todas = partir(texto, des ? 3000 : 6000), usar = todas.slice(0, des ? 10 : 14), sis = {role: "system", content: SISTEMA_RS}, hay = usar.length > 1;
   const pedir = async (instr, t) => limpiarMd(await I.chat([sis, {role: "user", content: instr + "\n\nTexto:\n" + t}], {signal: op.signal, temperatura: 0.3}));
   const avisar = (i, f) => { if (op.onProgreso) op.onProgreso(i, usar.length, f); }, cancelado = () => op.signal && op.signal.aborted, partes = []; let error = "";
   for (let i = 0; i < usar.length; i++) {
@@ -137,22 +217,35 @@ async function leerArchivoRS(file) {   // los lectores de .docx y .pdf viven en 
   if (["txt", "md", "markdown"].includes(ext) || (file.type || "").startsWith("text/")) return {n: nom, x: await file.text()};
   throw new Error("Para leer .docx o .pdf hace falta el módulo Tarjetas. Pegá el texto o usá un .txt.");
 }
-const leerRS = fm => { const e = fm.elements; if (!e) return; if (e.x) rs.texto = e.x.value; if (e.k) rs.modo = e.k.value === "desarrollar" ? "desarrollar" : "resumir"; if (e.l && RS_LARGO[e.l.value]) rs.largo = e.l.value; if (e.m) rs.mat = e.m.value; if (e.i) rs.idioma = e.i.value; };
+const idiomaPedido = () => { if (rs.modo !== "traducir") return rs.idioma; const d = detectarIdioma(rs.texto); return d && d.seguro && d.cod !== "es" ? d.n : ""; };
+const leerRS = fm => { const e = fm.elements; if (!e) return; if (e.x) rs.texto = e.x.value; if (e.k) rs.modo = ["desarrollar", "guia", "traducir"].includes(e.k.value) ? e.k.value : "resumir"; if (e.l && RS_LARGO[e.l.value]) rs.largo = e.l.value; if (e.m) rs.mat = e.m.value; if (e.i) rs.idioma = e.i.value; };
 const rsPaso = (i, k, f) => (f === "unir" ? "Uniendo los resúmenes…" : "Parte " + i + " de " + k + "…");
 function resumir(fm) {
-  leerRS(fm); const texto = rs.texto.trim().slice(0, MAXTX); rs.res = null; rs.err = false; rs.msg = "";
+  leerRS(fm); const texto = rs.texto.trim().slice(0, MAXTX), forzar = rs.forzar; rs.forzar = false; rs.forzable = false; rs.res = null; rs.err = false; rs.msg = "";
   if (!texto) { rs.err = true; rs.msg = "Elegí un archivo o pegá algún texto primero."; return SB.pintar(); }
-  if (!(window.SB && SB.ia && SB.ia.disponible())) {
-    if (rs.modo === "desarrollar") { rs.err = true; rs.msg = "Para desarrollar un texto hace falta IA: activá la IA local en Ajustes o tocá «Copiar pedido para una IA» y pegalo en una conversación."; return SB.pintar(); }
+  const hayIA = !!(window.SB && SB.ia && SB.ia.disponible()); let de = null;
+  if (rs.modo === "traducir") {
+    de = detectarIdioma(texto);
+    if (de && de.cod === "es" && de.seguro && !forzar) { rs.msg = "El texto ya está en español: no hace falta traducirlo."; rs.forzable = true; return SB.pintar(); }
+    if (!hayIA) { rs.err = true; rs.msg = (de && de.seguro ? "Detecté que el texto está en " + de.n + ". " : "") + "Para traducir hace falta IA: activá la IA local en Ajustes o tocá «Copiar pedido para una IA» y pegalo en una conversación."; return SB.pintar(); }
+  }
+  if (rs.modo === "guia") {   // no usa IA, haya o no
+    const g = guiaLocal(texto, rs.largo);
+    if (!g.puntos.length) { rs.err = true; rs.msg = "Hay muy poco texto para armar una guía: pegá más apuntes (al menos dos oraciones o viñetas con algunas palabras propias de cada tema)."; }
+    else rs.res = {txt: g.txt, motor: "local", modo: "guia", largo: rs.largo, n: g.total, k: g.puntos.length, omitidas: g.omitidas, nota: ""};
+    return SB.pintar();
+  }
+  if (!hayIA) {
+    if (rs.modo === "desarrollar") { rs.err = true; rs.msg = "Para desarrollar un texto hace falta IA: activá la IA local en Ajustes, tocá «Copiar pedido para una IA» y pegalo en una conversación, o elegí «Guía para desarrollar», que no necesita IA."; return SB.pintar(); }
     const r = resumirLocal(texto, rs.largo);
     if (r.igual) rs.msg = "El texto ya es corto (" + r.total + (r.total === 1 ? " oración" : " oraciones") + "): no hace falta resumirlo.";
     else rs.res = {txt: r.items.map(x => "- " + x).join("\n"), motor: "local", modo: "resumir", largo: rs.largo, n: r.total, k: r.items.length, nota: ""};
     return SB.pintar();
   }
-  const ctrl = new AbortController(), modo = rs.modo, largo = rs.largo; rs.trab = {txt: "Preparando…", ctrl};
-  procesarConIA(texto, {modo, largo, idioma: rs.idioma, signal: ctrl.signal, onProgreso: (i, k, f) => { if (rs.trab && rs.trab.ctrl === ctrl) { rs.trab.txt = rsPaso(i, k, f); SB.pintar(); } }})
+  const ctrl = new AbortController(), modo = rs.modo, largo = rs.largo, origen = modo === "traducir" && de && de.seguro && !forzar ? de.n : ""; rs.trab = {txt: "Preparando…", ctrl};
+  procesarConIA(texto, {modo, largo, idioma: modo === "traducir" ? origen : rs.idioma, signal: ctrl.signal, onProgreso: (i, k, f) => { if (rs.trab && rs.trab.ctrl === ctrl) { rs.trab.txt = rsPaso(i, k, f); SB.pintar(); } }})
     .then(r => { rs.trab = null;
-      if (r.cancelado) rs.msg = "Cancelado."; else { rs.res = {txt: r.txt, motor: "ia", modo, largo, nota: ""}; rs.err = !!r.error;
+      if (r.cancelado) rs.msg = "Cancelado."; else { rs.res = {txt: r.txt, motor: "ia", modo, largo, de: origen, nota: ""}; rs.err = !!r.error;
         rs.msg = (r.total > r.partes ? "El texto es largo: usé las primeras " + r.partes + " partes de " + r.total + ". " : "") + (r.error ? "Se cortó: " + r.error + "." : ""); }
       SB.pintar(); })
     .catch(e => { rs.trab = null; rs.err = true; rs.msg = e && e.message ? e.message : "No pude generar el resultado."; SB.pintar(); });
@@ -169,38 +262,41 @@ function archivoRS(n) {
 function accionRS(a, b) {
   const fm = b.closest ? b.closest("form") : null; if (fm) leerRS(fm);
   if (a === "rs-cancelar") { if (rs.trab && rs.trab.ctrl) rs.trab.ctrl.abort(); return; }
-  if (a === "rs-limpiar") { Object.assign(rs, {texto: "", nombre: "", res: null, msg: "", err: false}); return SB.pintar(); }
+  if (a === "rs-limpiar") { Object.assign(rs, {texto: "", nombre: "", res: null, msg: "", err: false, forzable: false}); return SB.pintar(); }
+  if (a === "rs-forzar") { rs.forzar = true; return resumir(fm || {}); }   // «Traducir igual»: el texto parecía español pero tiene partes en otro idioma
   if (a === "rs-descartar") { rs.res = null; return SB.pintar(); }
-  if (a === "rs-pedido") { portapapeles(pedidoRS(rs.texto.trim() || "[pegá acá tu texto]", rs.modo, rs.largo, rs.idioma)).then(ok => { rs.err = !ok; rs.msg = ok ? "Pedido copiado. Pegalo en una conversación con la IA que uses (Claude, ChatGPT, etc.)." : "No pude copiar: el navegador no deja usar el portapapeles."; SB.pintar(); }); return; }
+  if (a === "rs-pedido") { portapapeles(pedidoRS(rs.texto.trim() || "[pegá acá tu texto]", rs.modo, rs.largo, idiomaPedido())).then(ok => { rs.err = !ok; rs.msg = ok ? "Pedido copiado. Pegalo en una conversación con la IA que uses (Claude, ChatGPT, etc.)." : "No pude copiar: el navegador no deja usar el portapapeles."; SB.pintar(); }); return; }
   if (a === "rs-copiar" && rs.res) { portapapeles(rs.res.txt).then(ok => SB.aviso(ok ? "Copiado" : "No pude copiar")); return; }
   if (a === "rs-guardar" && rs.res) {
     const N = SB.mods.notas; if (!N || !N.crear) { rs.err = true; rs.msg = "El módulo Notas no está disponible."; return SB.pintar(); }
     const m = mat(rs.mat), tit = (rs.nombre || oraciones(rs.texto)[0] || "texto").replace(/\.(txt|md|markdown|docx|pdf)$/i, "").replace(/\s+/g, " ").trim(), corto = tit.length > 60 ? tit.slice(0, 60).replace(/\s+\S*$/, "") + "…" : tit;
-    const n = N.crear(RS_TIT[rs.res.modo] + ": " + corto + "\n#" + (rs.res.modo === "resumir" ? "resumen" : "desarrollo") + (m ? " #" + slug(m.n) : "") + "\n\n" + rs.res.txt); rs.res.nota = n.id; SB.aviso("Guardado en Notas"); return SB.pintar();
+    const n = N.crear(RS_TIT[rs.res.modo] + ": " + corto + "\n#" + (RS_ETQ[rs.res.modo] || "resumen") + (m ? " #" + slug(m.n) : "") + "\n\n" + rs.res.txt); rs.res.nota = n.id; SB.aviso("Guardado en Notas"); return SB.pintar();
   }
 }
 const rsHtml = M => {
-  const hayIA = !!(window.SB && SB.ia && SB.ia.disponible()), des = rs.modo === "desarrollar", sel = (n, ops, v) => `<select name="${n}" data-c="rs-${n === "k" ? "modo" : "campo"}" aria-label="${esc(ops.label)}">${ops.list.map(o => `<option value="${esc(o[0])}"${o[0] === v ? " selected" : ""}>${esc(o[1])}</option>`).join("")}</select>`;
+  const hayIA = !!(window.SB && SB.ia && SB.ia.disponible()), des = rs.modo === "desarrollar", gui = rs.modo === "guia", trad = rs.modo === "traducir", dd = trad && rs.texto.trim() ? detectarIdioma(rs.texto) : null, sel = (n, ops, v) => `<select name="${n}" data-c="rs-${n === "k" ? "modo" : "campo"}" aria-label="${esc(ops.label)}">${ops.list.map(o => `<option value="${esc(o[0])}"${o[0] === v ? " selected" : ""}>${esc(o[1])}</option>`).join("")}</select>`;
   const r = rs.res, N = SB.mods.notas, md = r ? (N && N.md ? N.md(r.txt) : `<pre>${esc(r.txt)}</pre>`) : "";
-  return `<section class="card"><h3>✍️ Resumir o desarrollar un texto</h3>
+  return `<section class="card"><h3>✍️ Resumir, desarrollar o traducir un texto</h3>
     <p class="ayuda">Subí tu material de estudio (.txt, .md, .docx o .pdf) o escribilo o pegalo abajo, en el idioma que sea. Se lee en este dispositivo.</p>
     <form data-f="resumir"><label class="btn lsub">＋ Elegir archivo<input type="file" accept=".txt,.md,.markdown,.docx,.pdf,text/plain,application/pdf" hidden data-c="rs-archivo"></label>
       ${rs.cargando ? `<p class="ayuda">Leyendo el archivo…</p>` : rs.nombre ? `<small>📄 ${esc(rs.nombre)}</small>` : ""}
-      <textarea name="x" rows="6" placeholder="…o escribí o pegá acá el texto" data-c="rs-texto" aria-label="Texto a resumir o desarrollar">${esc(rs.texto)}</textarea>
-      <div class="fila-b">${sel("k", {label: "Qué hacer", list: [["resumir", "Resumir"], ["desarrollar", "Desarrollar"]]}, rs.modo)}${sel("l", {label: "Extensión", list: Object.keys(RS_LARGO).map(k => [k, RS_LARGO[k]])}, rs.largo)}</div>
-      <div class="fila-b">${M.length ? sel("m", {label: "Materia (opcional)", list: [["", "Sin materia"]].concat(M.map(m => [m.id, m.n]))}, rs.mat) : ""}${hayIA ? sel("i", {label: "Idioma del resultado", list: RS_IDIOMA}, rs.idioma) : ""}</div>
-      <p class="ayuda">${hayIA ? "Con la IA local el resultado se escribe con palabras nuevas y podés elegir el idioma. Revisalo: puede equivocarse." : des ? "Desarrollar necesita IA: activá la IA local en Ajustes o copiá el pedido para una IA." : "Sin IA, el resumen elige las frases más importantes de tu texto, tal cual están escritas. Para que lo reescriba, lo desarrolle o lo traduzca, activá la IA local en Ajustes o copiá el pedido para una IA."}</p>
-      <div class="fila-b"><button class="pri"${rs.trab ? " disabled" : ""}>${des ? "Desarrollar" : "Resumir"}</button><button type="button" data-a="rs-pedido">📋 Copiar pedido para una IA</button>${rs.texto || r ? `<button type="button" data-a="rs-limpiar">Limpiar</button>` : ""}</div></form>
+      <textarea name="x" rows="6" placeholder="…o escribí o pegá acá el texto" data-c="rs-texto" aria-label="Texto a resumir, desarrollar o traducir">${esc(rs.texto)}</textarea>
+      ${trad && rs.texto.trim() ? `<small>🌐 Idioma detectado: ${dd ? esc(dd.seguro ? dd.n : "posiblemente " + dd.n) : "no pude detectarlo (la IA lo va a intentar)"}</small>` : ""}
+      <div class="fila-b">${sel("k", {label: "Qué hacer", list: [["resumir", "Resumir"], ["desarrollar", "Desarrollar"], ["guia", "Guía para desarrollar"], ["traducir", "Traducir a español"]]}, rs.modo)}${trad ? "" : sel("l", {label: "Extensión", list: Object.keys(RS_LARGO).map(k => [k, RS_LARGO[k]])}, rs.largo)}</div>
+      <div class="fila-b">${M.length ? sel("m", {label: "Materia (opcional)", list: [["", "Sin materia"]].concat(M.map(m => [m.id, m.n]))}, rs.mat) : ""}${hayIA && !trad && !gui ? sel("i", {label: "Idioma del resultado", list: RS_IDIOMA}, rs.idioma) : ""}</div>
+      <p class="ayuda">${gui ? "Sin IA: marca los temas que aparecen en tu texto y, para cada uno, deja preguntas para que las respondas vos. No escribe explicaciones ni agrega datos que no estén en tu texto. Si querés que la explicación la escriba una IA, usá «Desarrollar»." : trad ? (hayIA ? "La app detecta sola el idioma del texto y la IA local lo traduce completo al español. Revisalo: puede equivocarse." : "Traducir necesita IA: activá la IA local en Ajustes o copiá el pedido para una IA.") : hayIA ? "Con la IA local el resultado se escribe con palabras nuevas y podés elegir el idioma. Revisalo: puede equivocarse." : des ? "Desarrollar necesita IA: activá la IA local en Ajustes, copiá el pedido para una IA o armá una «Guía para desarrollar», que no necesita IA." : "Sin IA, el resumen elige las frases más importantes de tu texto, tal cual están escritas. Para que lo reescriba, lo desarrolle o lo traduzca, activá la IA local en Ajustes o copiá el pedido para una IA."}</p>
+      <div class="fila-b"><button class="pri"${rs.trab ? " disabled" : ""}>${RS_BTN[rs.modo]}</button>${gui ? "" : `<button type="button" data-a="rs-pedido">📋 Copiar pedido para una IA</button>`}${rs.texto || r ? `<button type="button" data-a="rs-limpiar">Limpiar</button>` : ""}</div></form>
     ${rs.trab ? `<p class="ayuda" role="status">⏳ ${esc(rs.trab.txt)}</p><div class="fila-b"><button type="button" data-a="rs-cancelar">Cancelar</button></div>` : ""}
     ${rs.msg ? `<p class="${rs.err ? "sy-err" : "sy-ok"}" role="status">${esc(rs.msg)}</p>` : ""}
-    ${r ? `<h3>${r.modo === "resumir" ? "📌 Resumen" : "📖 Desarrollo"} (${RS_LARGO[r.largo].toLowerCase()})</h3><small>${r.motor === "local" ? "Automático, sin IA: " + r.k + " de " + r.n + " oraciones, en el orden del texto." : "Hecho con tu IA local. Revisalo antes de estudiar de ahí."}</small><article class="card md">${md}</article>
+    ${rs.forzable ? `<div class="fila-b"><button type="button" data-a="rs-forzar">Traducir igual</button></div>` : ""}
+    ${r ? `<h3>${r.modo === "traducir" ? "🌐 Traducción al español" : (r.modo === "resumir" ? "📌 Resumen" : r.modo === "guia" ? "🧭 Guía para desarrollar" : "📖 Desarrollo") + " (" + RS_LARGO[r.largo].toLowerCase() + ")"}</h3><small>${r.motor === "local" ? (r.modo === "guia" ? "Automática, sin IA: " + r.k + (r.k === 1 ? " punto armado" : " puntos armados") + " con las palabras clave de tu texto. Es solo el esqueleto: las frases son las tuyas y no se agregó nada. Para desarrollar cada punto, respondé las preguntas en tu nota (tildando cada casillero) o usá «Desarrollar» con IA." + (r.omitidas ? " Quedaron " + r.omitidas + (r.omitidas === 1 ? " oración afuera" : " oraciones afuera") + ": elegí «Largo» o pegá el texto por partes." : "") : "Automático, sin IA: " + r.k + " de " + r.n + " oraciones, en el orden del texto.") : r.modo === "traducir" ? "Traducido" + (r.de ? " del " + r.de : "") + " con tu IA local. Revisalo antes de estudiar de ahí." : "Hecho con tu IA local. Revisalo antes de estudiar de ahí."}</small><article class="card md">${md}</article>
       <div class="fila-b">${SB.mods.notas && SB.mods.notas.crear ? (r.nota ? `<a class="btn" href="#/notas/${esc(r.nota)}">📝 Abrir la nota</a>` : `<button class="pri" data-a="rs-guardar">📝 Guardar en Notas</button>`) : ""}<button data-a="rs-copiar">Copiar</button><button data-a="rs-descartar">Descartar</button></div>` : ""}</section>`;
 };
 
 SB.registrar({
   id: "estudio", nombre: "Estudio", icono: "🎓", esquema: 1,
   inicial: () => ({m: [], e: [], s: []}), migraciones: {},
-  util: {oraciones, terminos, resumirLocal, partir, instruccion, pedidoRS, limpiarMd, procesarConIA, estadoResumen: () => rs},
+  util: {oraciones, terminos, terminosPares, detectarIdioma, guiaLocal, resumirLocal, partir, instruccion, pedidoRS, limpiarMd, procesarConIA, estadoResumen: () => rs},
   sync: [{k: "m", orden: "asc"}, {k: "e", orden: "asc", t: x => Date.parse(x.f) || 0}, {k: "s", orden: "desc", t: x => x.c || 0}],
   hoy() {
     const f = ymd(), dow = new Date(f + "T12:00:00").getDay(), out = [];

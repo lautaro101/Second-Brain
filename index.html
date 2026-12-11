@@ -82,6 +82,9 @@ button,.btn{font:600 .94rem var(--sans);border:1.5px solid var(--line);backgroun
 button:active,.btn:active{transform:scale(.97)}
 button.pri{background:var(--navy);color:var(--on-navy);border-color:var(--navy);width:100%;margin-bottom:14px;min-height:50px;font-size:1rem;box-shadow:0 2px 8px rgba(28,53,86,.25)}
 .x{background:transparent;color:var(--bad);border-color:var(--line)}.link{background:none;border:0;color:var(--mut);width:100%}
+.card.primero{border-color:var(--bad);background:var(--bad-bg)}.card.primero h3{color:var(--bad)}.card.primero h3 small{display:inline;margin-left:4px}
+.pos{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}.pos .link{width:auto;min-height:36px;padding:0 12px;border:1px solid var(--line);border-radius:99px;font-size:.82rem;color:var(--ink)}
+.card>.link{min-height:40px;font-size:.88rem;border-top:1px solid var(--line);border-radius:0}
 .fila-b{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}.fila-b>input{flex:1;min-width:120px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}.chip{border-radius:99px;padding:0 14px;min-height:36px;font-size:.88rem}.chip.on,label.chip:not(.off){background:var(--navy);color:var(--on-navy);border-color:var(--navy)}label.chip.off{opacity:.5}
 .seg{display:flex;gap:3px;background:var(--fill);border-radius:13px;padding:3px;margin:0 0 12px}
@@ -171,7 +174,7 @@ body{padding:0 0 40px var(--sw)}
 #top{left:var(--sw);height:68px;padding:0 32px;font-size:1.55rem;border-bottom:0;background:var(--paper-t)}
 #app{max-width:1040px;padding:88px 32px 0}
 #app[data-p=hoy],#app[data-p=mas]{columns:2;column-gap:18px}
-#app[data-p=hoy] .card,#app[data-p=mas] .mod{break-inside:avoid}#app[data-p=hoy] .hero{column-span:all}
+#app[data-p=hoy] .card,#app[data-p=mas] .mod{break-inside:avoid}#app[data-p=hoy] .hero{column-span:all}#app[data-p=hoy] .card.primero{column-span:all}
 #nav{top:0;bottom:0;right:auto;width:var(--sw);flex-direction:column;justify-content:flex-start;align-items:stretch;gap:4px;border-top:0;border-right:1px solid var(--line);padding:20px 14px;background:var(--sheet);-webkit-backdrop-filter:none;backdrop-filter:none}
 #nav .marca{display:flex;align-items:center;gap:10px;padding:2px 8px 18px;font:800 1.15rem/1 var(--disp);letter-spacing:-.02em}#nav .marca svg{width:34px;height:34px;flex:none}
 #nav a{flex:none;flex-direction:row;gap:12px;font-size:.96rem;padding:0 12px;min-height:46px;border-radius:12px;text-align:left}#nav .ni{width:auto;height:auto;background:none!important}#nav a:hover,#nav a.on{background:var(--fill)}

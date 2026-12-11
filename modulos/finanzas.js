@@ -129,7 +129,7 @@ SB.registrar({
   hoy() {
     const h = ymd(), ym = h.slice(0, 7), out = [];
     D().f.filter(p => !fijoMes(p, ym)).map(p => ({p, f: venc(ym, p.d)})).filter(x => dias(x.f, h) <= 3).sort((a, b) => a.f < b.f ? -1 : 1).forEach(({p, f}) => {
-      const d = dias(f, h), i = esIng(p); out.push({t: (i ? "Cobro: " : "") + p.n, s: (d < 0 ? (i ? "Atrasado: tenías que cobrar el " : "Atrasado: venció el ") + dmy(f) : d === 0 ? (i ? "Cobrás hoy" : "Vence hoy") : d === 1 ? (i ? "Cobrás mañana" : "Vence mañana") : (i ? "Cobrás en " : "Vence en ") + d + " días") + (p.v || !p.a ? " · monto variable" : " · " + plata(p.a)), hecho: false, tocar: () => pagarPreguntando(p, ym)});
+      const d = dias(f, h), i = esIng(p); out.push({t: (i ? "Cobro: " : "") + p.n, s: (d < 0 ? (i ? "Atrasado: tenías que cobrar el " : "Atrasado: venció el ") + dmy(f) : d === 0 ? (i ? "Cobrás hoy" : "Vence hoy") : d === 1 ? (i ? "Cobrás mañana" : "Vence mañana") : (i ? "Cobrás en " : "Vence en ") + d + " días") + (p.v || !p.a ? " · monto variable" : " · " + plata(p.a)), hecho: false, tocar: () => pagarPreguntando(p, ym), u: d <= 0 ? 1 : 0});
     });
     Object.keys(D().b).filter(c => pct(ym, c) >= 80).sort((a, b) => pct(ym, b) - pct(ym, a)).slice(0, 2).forEach(c => out.push({t: "Presupuesto de " + c + ": " + pct(ym, c) + " %", s: plata(gastosMes(ym, c)) + " de " + plata(D().b[c]), hecho: false, ir: "#/finanzas"}));
     return out;

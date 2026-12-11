@@ -1,4 +1,4 @@
-/* Módulo Tareas y proyectos. Una tarea: {id, t título, s pasos [{t, h}] (opcional), f fecha límite (AAAA-MM-DD o ""), p proyecto, h cuándo se hizo (0 si no), c creada, a días antes para pasar a Prioridad (opcional), u 1 si la marcaste como prioritaria a mano (opcional), e 1 si está «en curso» (opcional), r repetición {u "d"|"s"|"m", n cada cuántos, d día del mes} (opcional), g id de la próxima repetición que generó al hacerse (opcional)}.
+/* Módulo Tareas y proyectos. Una tarea: {id, t título, s pasos [{t, h}] (opcional), f fecha límite (AAAA-MM-DD o ""), p proyecto, h cuándo se hizo (0 si no), c creada, m último cambio de fecha hecho desde Hoy (opcional), a días antes para pasar a Prioridad (opcional), u 1 si la marcaste como prioritaria a mano (opcional), e 1 si está «en curso» (opcional), r repetición {u "d"|"s"|"m", n cada cuántos, d día del mes} (opcional), g id de la próxima repetición que generó al hacerse (opcional)}.
    Estados del tablero: Pendiente (sin h ni e) · En curso (e) · Hecha (h). La vista (lista o tablero) se guarda en este dispositivo (clave sb_tareas_vista).
    Niveles según la fecha límite: Urgente (vence hoy o ya venció) · Prioridad (faltan «a» días o menos —si la tarea no tiene «a» se usa el general, 3 por defecto— o la marcaste con ⭐ aunque falte mucho o no tenga fecha) · Próxima (hasta 7 días) · normal.
    Repetición: al hacer una tarea que se repite se crea sola la siguiente (cada día, semana, mes o N días) con los pasos sin tildar; si la deshacés, esa siguiente se quita.
@@ -51,7 +51,7 @@ const pasos = x => { const s = x.s || [], n = s.filter(p => p.h).length;
 
 SB.registrar({
   id: "tareas", nombre: "Tareas", icono: "✅", esquema: 1,
-  inicial: () => ({t: []}), migraciones: {}, sync: [{k: "t", orden: "desc", t: x => Math.max(x.c || 0, x.h || 0)}],
+  inicial: () => ({t: []}), migraciones: {}, sync: [{k: "t", orden: "desc", t: x => Math.max(x.c || 0, x.h || 0, x.m || 0)}],
   nivel, proxima, crear: (t, f, p) => agregar(t, f, p), porProyecto: p => D().t.filter(x => x.p === p),   // para que Programación se apoye en Tareas
   alternar: id => { const x = D().t.find(y => y.id === id); if (!x) return; pasar(x, x.h ? 0 : 2); SB.guardar("tareas"); },
   captura: {etiqueta: "Tarea", guardar: txt => {   // "#proyecto" dentro del texto lo asigna como proyecto
@@ -60,7 +60,7 @@ SB.registrar({
     const h = hoyF(), pend = D().t.filter(x => !x.h), out = [], hecha = x => () => { completar(x); SB.guardar("tareas"); };
     const rango = x => x.f && x.f < h ? 0 : x.f === h ? 1 : 2;
     pend.filter(x => ["urgente", "prioridad"].includes(nivel(x, h))).sort((a, b) => rango(a) - rango(b) || porFecha(a, b)).forEach(x => { const d = x.f ? dias(h, x.f) : null;
-      out.push({t: x.t, s: d > 0 ? "Venció hace " + d + (d === 1 ? " día" : " días") : d === 0 ? "Vence hoy" : (x.u ? "⭐ Prioritaria" : "Prioridad") + (d === null ? "" : " · vence en " + (-d) + (d === -1 ? " día" : " días")), hecho: false, tocar: hecha(x)}); });
+      out.push(Object.assign({t: x.t, s: d > 0 ? "Venció hace " + d + (d === 1 ? " día" : " días") : d === 0 ? "Vence hoy" : (x.u ? "⭐ Prioritaria" : "Prioridad") + (d === null ? "" : " · vence en " + (-d) + (d === -1 ? " día" : " días")), hecho: false, tocar: hecha(x)}, d !== null && d >= 0 ? {u: 1} : {}, x.f ? {posponer: n => { x.f = sumar(hoyF(), n); x.m = Date.now(); SB.guardar("tareas"); }} : {})); });   // u: sale en «Primero esto» (vencidas y de hoy) · posponer: botones «Mañana» y «En 1 semana» en Hoy (anota m para que la sincronización lo lleve)
     pend.filter(x => x.e && !["urgente", "prioridad"].includes(nivel(x, h))).sort(porFecha).forEach(x => out.push({t: x.t, s: "🔧 En curso" + (x.f ? " · vence " + dmy(x.f) : ""), hecho: false, tocar: hecha(x)}));
     pend.filter(x => !x.f && !x.u && !x.e).slice(-3).forEach(x => out.push({t: x.t, s: x.p ? "#" + x.p : "Sin fecha", hecho: false, tocar: hecha(x)}));
     return out;

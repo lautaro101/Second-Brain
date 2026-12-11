@@ -283,26 +283,54 @@ const apariencia = () => { const u = ui();
 
 /* ---------- Pantallas del núcleo ---------- */
 let HOYITEMS = [];
+/* Hoy: arriba «Primero esto» (lo que un módulo marca con `u: 1` en su hoy(): vencidas, pagos atrasados, cobro de hoy), después una tarjeta por módulo.
+   En cada tarjeta van primero las pendientes (hasta HOY_MAX; el resto con «Ver N más») y las hechas quedan plegadas al final. Un ítem puede traer `posponer(dias)` y entonces
+   muestra los botones «Mañana» y «En 1 semana». Lo desplegado se recuerda solo mientras la app está abierta. */
+const HOY_MAX = 4;
+let HOYMAS = {};
+function hoyPlan(lista, abiertos) {   // lista: [{m, it}]; devuelve {urgentes, tarjetas, todos}: puro, para probarlo sin pantalla
+  abiertos = abiertos || {}; const urgentes = [], tarjetas = [], todos = [];
+  lista.forEach(({m, it}) => {
+    if (!Array.isArray(it)) return; const xs = it.filter(x => x && typeof x === "object"); if (!xs.length) return; todos.push(...xs);
+    const pend = [], hechas = [];
+    xs.forEach(x => { if (x.hecho === true) hechas.push(x); else if (x.u) urgentes.push(Object.assign({}, x, {_mn: m.nombre})); else pend.push(x); });
+    const todo = !!abiertos["+" + m.id], vis = todo ? pend : pend.slice(0, HOY_MAX);
+    tarjetas.push({m, pend: vis, mas: pend.length - vis.length, plegar: todo && pend.length > HOY_MAX, hechas, verHechas: !!abiertos["h" + m.id]});
+  });
+  return {urgentes, tarjetas, todos};
+}
 const hoyFila = (x, i) => `<div class="fila">${x.tocar ? `<button class="chk${x.hecho ? " on" : ""}" data-a="tocar" data-i="${i}" aria-label="Marcar">${x.hecho ? "✓" : ""}</button>` : ""}
-  <div class="tx${x.hecho ? " hecha" : ""}"${x.ir ? ` data-a="ir" data-i="${i}"` : ""}><span>${esc(x.t)}</span>${x.s ? `<small>${esc(x.s)}</small>` : ""}</div></div>`;
+  <div class="tx${x.hecho ? " hecha" : ""}"${x.ir ? ` data-a="ir" data-i="${i}"` : ""}><span>${esc(x.t)}</span>${x.s || x._mn ? `<small>${esc((x._mn ? x._mn + " · " : "") + (x.s || ""))}</small>` : ""}${typeof x.posponer === "function" && !x.hecho ? `<div class="pos"><button type="button" class="link" data-a="pos" data-i="${i}" data-d="1">Mañana</button><button type="button" class="link" data-a="pos" data-i="${i}" data-d="7">En 1 semana</button></div>` : ""}</div></div>`;
 function pHoy(el) {
   const f = new Date(), fecha = f.toLocaleDateString("es-AR", {weekday: "long", day: "numeric", month: "long"}), inb = inbox();
   HOYITEMS = []; let h = "", hay = false;
+  const reg = el2 => { HOYITEMS.push(el2); return HOYITEMS.length - 1; };
   if (inb.length) { hay = true; h += `<a class="card enlace" href="#/inbox"><b>📥 Inbox</b><small>${inb.length} sin ordenar</small></a>`; }
   if (f.getDay() === 0) { hay = true; h += `<a class="card enlace" href="#/semana"><b>🗓️ Revisión semanal</b><small>Hoy toca mirar cómo te fue</small></a>`; }
-  activos().forEach(m => {
-    const it = seguro(m, "hoy"); if (!Array.isArray(it) || !it.length) return; hay = true;
-    h += `<section class="card"><h3>${ic(m.icono)}${esc(m.nombre)}</h3>${it.map(x => { HOYITEMS.push(x); return hoyFila(x, HOYITEMS.length - 1); }).join("")}</section>`;
+  const plan = hoyPlan(activos().map(m => ({m, it: seguro(m, "hoy")})), HOYMAS);
+  if (plan.urgentes.length) { hay = true; h += `<section class="card primero"><h3>🔴 Primero esto <small>${plan.urgentes.length}</small></h3>${plan.urgentes.map(x => hoyFila(x, reg(x))).join("")}</section>`; }
+  plan.tarjetas.forEach(t => {
+    if (!t.pend.length && !t.hechas.length) return; if (t.pend.length || t.mas) hay = true;
+    const mas = t.mas > 0 ? `<button type="button" class="link" data-a="mas" data-k="+${esc(t.m.id)}">Ver ${t.mas} más</button>` : t.plegar ? `<button type="button" class="link" data-a="mas" data-k="+${esc(t.m.id)}">Ver menos</button>` : "";
+    const hs = t.hechas.length ? `<button type="button" class="link" data-a="mas" data-k="h${esc(t.m.id)}">✓ ${t.hechas.length} ${t.hechas.length === 1 ? "hecha" : "hechas"} hoy ${t.verHechas ? "▴" : "▾"}</button>${t.verHechas ? t.hechas.map(x => hoyFila(x, reg(x))).join("") : ""}` : "";
+    h += `<section class="card"><h3>${ic(t.m.icono)}${esc(t.m.nombre)}${t.pend.length || t.mas ? "" : " <small>todo hecho</small>"}</h3>${t.pend.map(x => hoyFila(x, reg(x))).join("")}${mas}${hs}</section>`;
   });
   if (!hay) h += `<p class="vacio">No hay nada pendiente para hoy. Anotá algo con el botón ＋.</p>`;
   const hr = f.getHours(), sal = hr < 6 ? "Buenas noches" : hr < 13 ? "Buen día" : hr < 20 ? "Buenas tardes" : "Buenas noches";
-  const tot = HOYITEMS.filter(x => x.tocar).length, ok = HOYITEMS.filter(x => x.tocar && x.hecho).length, falta = tot - ok;
+  const tot = plan.todos.filter(x => x.tocar).length, ok = plan.todos.filter(x => x.tocar && x.hecho).length, falta = tot - ok;   // cuenta todo lo de Hoy, también lo que quedó plegado
   const hero = `<section class="hero${tot ? "" : " libre"}"><p class="sal">${sal}</p><h2>${esc(fecha)}</h2>`
     + (tot ? `<div class="num"><b>${falta}</b><span>${falta === 1 ? "cosa por hacer hoy" : falta ? "cosas por hacer hoy" : "todo hecho por hoy"}</span></div><div class="split" role="progressbar" aria-valuemin="0" aria-valuemax="${tot}" aria-valuenow="${ok}"><i style="width:${Math.round(ok / tot * 100)}%"></i></div><p class="pie"><span>${ok} de ${tot} hechas</span>${inb.length ? `<span>📥 ${inb.length} en el Inbox</span>` : ""}</p>`
       : `<div class="num"><b>${hay ? "Tranqui" : "Día libre"}</b></div>${inb.length ? `<p class="pie"><span>📥 ${inb.length} en el Inbox</span></p>` : ""}`) + `</section>`;
   el.innerHTML = hero + h;
-  eventos(el, {a: (a, n) => { const x = HOYITEMS[+n.dataset.i]; if (!x) return; if (a === "ir") location.hash = x.ir; else { try { x.tocar(); } catch (e) { SB.fallos.hoy = e.message; } pintar(); } }});
+  eventos(el, {a: (a, n) => {
+    if (a === "mas") { HOYMAS[n.dataset.k] = !HOYMAS[n.dataset.k]; return SB.pintar(); }
+    const x = HOYITEMS[+n.dataset.i]; if (!x) return;
+    if (a === "ir") location.hash = x.ir;
+    else if (a === "pos") { try { x.posponer(+n.dataset.d || 1); } catch (e) { SB.fallos.hoy = e.message; } SB.pintar(); }
+    else { try { x.tocar(); } catch (e) { SB.fallos.hoy = e.message; } SB.pintar(); }
+  }});
 }
+SB.hoy = {plan: hoyPlan, max: HOY_MAX, pantalla: pHoy};
 function pInbox(el) {
   const inb = inbox(), d = destinos();
   el.innerHTML = (inb.length ? `<div class="fila-b"><button data-a="r-ordenar">🪄 Ordenar con las reglas</button></div>` + inb.map(x => `<div class="card"><p class="tx">${esc(x.t)}</p><div class="fila-b">${d.map(m => `<button data-a="mover" data-id="${esc(x.id)}" data-m="${esc(m.id)}">${m.icono} ${esc(m.captura.etiqueta)}</button>`).join("")}<button class="x" data-a="del" data-id="${esc(x.id)}">Borrar</button></div></div>`).join("") : `<p class="vacio">Inbox vacío 🎉</p>`) + reglasHtml();
