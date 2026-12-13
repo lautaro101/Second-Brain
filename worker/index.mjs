@@ -9,7 +9,7 @@ export default {
     const u = new URL(req.url);
     if (!u.pathname.startsWith("/api/")) return env.ASSETS ? env.ASSETS.fetch(req) : resp({}, 404);
     if (!env.CLAVE || req.headers.get("authorization") !== "Bearer " + env.CLAVE) return resp({error: "Clave incorrecta"}, 401);
-    const jwk = JSON.parse(env.VAPID_JWK);
+    let jwk; try { jwk = JSON.parse(env.VAPID_JWK); } catch (e) { return resp({error: "Falta el secreto VAPID_JWK en el servidor"}, 500); }
     if (u.pathname === "/api/clave") return resp({publica: publica(jwk)});
     const d = await req.json().catch(() => null), ep = d && d.sub && d.sub.endpoint;
     if (typeof ep !== "string" || !ep.startsWith("https://")) return resp({error: "Pedido inválido"}, 400);
@@ -23,16 +23,18 @@ export default {
   async scheduled(_, env) {
     const jwk = JSON.parse(env.VAPID_JWK);
     for (const {name} of (await env.AVISOS.list({prefix: "d:"})).keys) {
-      const d = await env.AVISOS.get(name, "json"); if (!d) continue;
-      const local = new Date(Date.now() - d.offset * 60000);   // el Worker corre en UTC
-      if (local.getHours() < d.hora) continue;
-      let cambio = false;
-      for (const a of avisosPendientes(d.eventos, local, d.ya, false).slice(0, 10)) {
-        const r = await enviar(d.sub, a, jwk, contacto(env));
-        if (r.status === 404 || r.status === 410) { await env.AVISOS.delete(name); cambio = false; break; }
-        if (r.ok) { d.ya.push(a.key); cambio = true; }
-      }
-      if (cambio) { d.ya = d.ya.slice(-80); await env.AVISOS.put(name, JSON.stringify(d)); }
+      try {   // si un dispositivo falla (red, suscripción rota), los demás igual reciben sus avisos
+        const d = await env.AVISOS.get(name, "json"); if (!d) continue;
+        const local = new Date(Date.now() - d.offset * 60000);   // el Worker corre en UTC
+        if (local.getHours() < d.hora) continue;
+        let cambio = false;
+        for (const a of avisosPendientes(d.eventos, local, d.ya, false).slice(0, 10)) {
+          const r = await enviar(d.sub, a, jwk, contacto(env));
+          if (r.status === 404 || r.status === 410) { await env.AVISOS.delete(name); cambio = false; break; }
+          if (r.ok) { d.ya.push(a.key); cambio = true; }
+        }
+        if (cambio) { d.ya = d.ya.slice(-80); await env.AVISOS.put(name, JSON.stringify(d)); }
+      } catch (e) { console.error("aviso falló", name, e && e.message); }
     }
   }
 };
