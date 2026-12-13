@@ -1,0 +1,6 @@
+worker/
+tests/
+wrangler.jsonc
+package.json
+README.md
+.gitignore

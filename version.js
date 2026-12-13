@@ -1,8 +1,9 @@
 /* ÚNICO lugar donde cambiás la versión de Second Brain.
    Para publicar algo nuevo: cambiá APP_VERSION y agregá arriba de APP_HISTORIAL una línea de qué cambió. Subí este archivo junto con index.html y sw.js. */
-self.APP_VERSION = "1.44.0";
-self.APP_NOVEDADES = "Avisos con la app cerrada (Ajustes → Avisos con la app cerrada; requiere publicarla en Cloudflare) y copia automática antes de restaurar un archivo.";
+self.APP_VERSION = "1.44.1";
+self.APP_NOVEDADES = "Arreglos: los avisos con la app cerrada ya no dejan «Con problemas» en Ajustes cuando no hay internet (y se limpia solo al volver), y un dispositivo con error ya no frena los avisos de los demás.";
 self.APP_HISTORIAL = [
+  ["1.44.1", "Arreglos: los avisos con la app cerrada ya no dejan «Con problemas» en Ajustes cuando no hay internet (y se limpia solo al volver), y un dispositivo con error ya no frena los avisos de los demás."],
   ["1.44.0", "Avisos con la app cerrada (Ajustes → Avisos con la app cerrada; requiere publicarla en Cloudflare) y copia automática antes de restaurar un archivo."],
   ["1.43.0", "Recuperadas tres funciones: Ajustes → «Estado de la app», tareas Críticas y Vencidas según los días de atraso, y sincronización entre dispositivos de reglas del Inbox, favoritos y «ordenar solo»."],
   ["1.42.0", "Hoy: arriba aparece «Primero esto» con lo urgente (tareas vencidas o de hoy, pagos atrasados o que vencen hoy). En cada tarjeta ves las 4 primeras pendientes y el resto con «Ver más», y las hechas quedan plegadas al final («✓ 2 hechas hoy»). Y en las tareas urgentes tenés los botones «Mañana» y «En 1 semana» para posponerlas sin abrir Tareas."],

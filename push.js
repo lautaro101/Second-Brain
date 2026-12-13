@@ -15,7 +15,11 @@ async function sincronizar(ev) {
   try { const s = await suscripcion(); if (!s) return;
     const d = {sub: s.toJSON(), eventos: ultimos, hora: c.hora, offset: new Date().getTimezoneOffset()}, t = JSON.stringify(d);
     if (t !== enviado) { await api("push", c.clave, d); enviado = t; }   // solo si cambió algo
-  } catch (e) { SB.fallos["push.js"] = e.message; }
+    delete SB.fallos["push.js"];   // si andaba mal y ahora anda, la tarjeta «Con problemas» se va sola
+  } catch (e) {
+    if (navigator.onLine === false || /failed to fetch|load failed|networkerror/i.test(e.message || "")) return;   // sin internet no es un problema de la app: se reintenta en el próximo cambio
+    SB.fallos["push.js"] = e.message;
+  }
 }
 async function activar(clave, hora) {
   if (!("PushManager" in window)) throw new Error("Este navegador no lo permite. En iPhone, agregá primero la app a la pantalla de inicio.");
