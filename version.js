@@ -1,8 +1,10 @@
 /* ÚNICO lugar donde cambiás la versión de Second Brain.
    Para publicar algo nuevo: cambiá APP_VERSION y agregá arriba de APP_HISTORIAL una línea de qué cambió. Subí este archivo junto con index.html y sw.js. */
-self.APP_VERSION = "1.42.0";
-self.APP_NOVEDADES = "Hoy: arriba aparece «Primero esto» con lo urgente (tareas vencidas o de hoy, pagos atrasados o que vencen hoy). En cada tarjeta ves las 4 primeras pendientes y el resto con «Ver más», y las hechas quedan plegadas al final («✓ 2 hechas hoy»). Y en las tareas urgentes tenés los botones «Mañana» y «En 1 semana» para posponerlas sin abrir Tareas.";
+self.APP_VERSION = "1.44.0";
+self.APP_NOVEDADES = "Avisos con la app cerrada (Ajustes → Avisos con la app cerrada; requiere publicarla en Cloudflare) y copia automática antes de restaurar un archivo.";
 self.APP_HISTORIAL = [
+  ["1.44.0", "Avisos con la app cerrada (Ajustes → Avisos con la app cerrada; requiere publicarla en Cloudflare) y copia automática antes de restaurar un archivo."],
+  ["1.43.0", "Recuperadas tres funciones: Ajustes → «Estado de la app», tareas Críticas y Vencidas según los días de atraso, y sincronización entre dispositivos de reglas del Inbox, favoritos y «ordenar solo»."],
   ["1.42.0", "Hoy: arriba aparece «Primero esto» con lo urgente (tareas vencidas o de hoy, pagos atrasados o que vencen hoy). En cada tarjeta ves las 4 primeras pendientes y el resto con «Ver más», y las hechas quedan plegadas al final («✓ 2 hechas hoy»). Y en las tareas urgentes tenés los botones «Mañana» y «En 1 semana» para posponerlas sin abrir Tareas."],
   ["1.41.0", "Estudio: nueva opción «Guía para desarrollar» en la tarjeta de resumir, desarrollar y traducir. No usa IA: saca las palabras clave de tu texto, agrupa las ideas por tema y, para cada una, te muestra la frase central, las palabras relacionadas y preguntas para que la desarrolles vos (con casilleros para ir tildando). Se guarda en Notas con #guia. Si elegís Desarrollar sin IA, la app te sugiere esta guía."],
   ["1.40.0", "Estudio: la tarjeta «Resumir o desarrollar un texto» ahora también traduce a español. Elegís «Traducir a español» y la app detecta sola el idioma del texto (inglés, portugués, francés, alemán, italiano, ruso, japonés, chino y más); si ya está en español te avisa, y si querés lo traducís igual. La traducción usa la IA local (Ajustes → IA local), se hace por partes si el texto es largo, y también podés copiar el pedido para pegarlo en una IA. Se guarda en Notas con #traduccion (y la etiqueta de la materia si elegís una)."],

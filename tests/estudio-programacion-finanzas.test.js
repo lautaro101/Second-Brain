@@ -162,7 +162,7 @@ test("estudio: «Nota de clase» crea la nota con #clase y la etiqueta de la mat
 /* ---- Tareas: niveles y prioridad por fecha ---- */
 test("tareas: nivel por cercanía de la fecha (3 días por defecto): urgente, prioridad, próxima y normal", () => {
   const {SB} = abrir(), h = SB.u.ymd(), n = SB.mods.tareas.nivel, t = d => ({f: SB.u.sumar(h, d), h: 0});
-  assert.equal(n(t(-2), h), "urgente"); assert.equal(n(t(0), h), "urgente"); assert.equal(n(t(1), h), "prioridad"); assert.equal(n(t(3), h), "prioridad");
+  assert.equal(n(t(-2), h), "vencida"); assert.equal(n(t(0), h), "urgente"); assert.equal(n(t(1), h), "prioridad"); assert.equal(n(t(3), h), "prioridad");
   assert.equal(n(t(4), h), "proxima"); assert.equal(n(t(7), h), "proxima"); assert.equal(n(t(8), h), "normal"); assert.equal(n({f: "", h: 0}, h), "normal"); assert.equal(n({f: h, h: 5}, h), "normal");
 });
 test("tareas: cada tarea puede tener sus propios días y el número general se puede cambiar", () => {
@@ -185,7 +185,7 @@ test("tareas: la captura rápida y la pantalla siguen andando con el campo nuevo
 test("tareas: la ⭐ manual la deja en Prioridad aunque falte mucho o no tenga fecha; urgente sigue siendo urgente", () => {
   const {SB} = abrir(), h = SB.u.ymd(), n = SB.mods.tareas.nivel;
   assert.equal(n({f: SB.u.sumar(h, 20), h: 0, u: 1}, h), "prioridad"); assert.equal(n({f: "", h: 0, u: 1}, h), "prioridad"); assert.equal(n({f: SB.u.sumar(h, 5), h: 0, u: 1}, h), "prioridad");
-  assert.equal(n({f: SB.u.sumar(h, -1), h: 0, u: 1}, h), "urgente"); assert.equal(n({f: "", h: 0}, h), "normal"); assert.equal(n({f: "", h: 9, u: 1}, h), "normal", "hecha: no cuenta");
+  assert.equal(n({f: SB.u.sumar(h, -1), h: 0, u: 1}, h), "vencida"); assert.equal(n({f: "", h: 0}, h), "normal"); assert.equal(n({f: "", h: 9, u: 1}, h), "normal", "hecha: no cuenta");
 });
 test("tareas: Hoy ordena vencidas (la más vieja primero), de hoy, prioritarias por fecha y prioritarias sin fecha; sin repetir", () => {
   const {SB} = abrir(), h = SB.u.ymd(), T = SB.datos("tareas").t, s = d => SB.u.sumar(h, d);

@@ -27,6 +27,7 @@ const hash = v => { const t = estable(v); let h = 2166136261; for (let i = 0; i 
 function unidades() {
   const u = SB.orden.map(id => { const m = SB.mods[id]; return {id, esq: m.esquema, cols: Array.isArray(m.sync) ? m.sync : [], get: () => SB.datos(id), set: d => SB.reemplazar(id, d), migrar: (v, d) => SB.migrarDatos(m, v, d)}; });
   u.push({id: "inbox", esq: 1, cols: [{k: "l", orden: "desc"}], get: () => ({l: SB.inbox.leer()}), set: d => SB.inbox.poner(d.l, true), migrar: (v, d) => d});
+  u.push({id: "menu", esq: 1, cols: [{k: "reglas", orden: "desc"}], get: () => SB.menuDatos.leer(), set: d => SB.menuDatos.poner(d), migrar: (v, d) => d});
   return u;
 }
 const itemsDe = (d, c) => { const m = new Map(), x = d && d[c.k]; if (Array.isArray(x)) x.forEach(v => { if (v && v.id != null) m.set(String(v.id), v); }); else if (x && typeof x === "object") Object.keys(x).forEach(k => m.set(k, x[k])); return m; };

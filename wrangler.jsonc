@@ -1,0 +1,8 @@
+{
+  "name": "second-brain",
+  "main": "worker/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "." },
+  "kv_namespaces": [{ "binding": "AVISOS", "id": "9038301ed73342c98cd0ddaf3370d765" }],
+  "triggers": { "crons": ["*/5 * * * *"] }
+}

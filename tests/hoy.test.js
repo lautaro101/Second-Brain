@@ -54,7 +54,7 @@ test("pantalla Hoy: arma «Primero esto», «Ver más», hechas plegadas y los b
   T.push({id: "a", t: "Vencida", f: SB.u.sumar(h, -3), p: "", h: 0, c: 1});
   for (let i = 1; i <= 6; i++) T.push({id: "s" + i, t: "Sin fecha " + i, f: "", p: "", h: 0, c: 1});   // Hoy trae solo las últimas 3 sin fecha: no pasan de 4 pendientes
   const el = {}; SB.hoy.pantalla(el);
-  assert.match(el.innerHTML, /Primero esto/); assert.match(el.innerHTML, /Tareas · Venció hace 3 días/); assert.match(el.innerHTML, /data-d="1">Mañana/); assert.match(el.innerHTML, /data-d="7">En 1 semana/);
+  assert.match(el.innerHTML, /Primero esto/); assert.match(el.innerHTML, /Tareas · ⛔ Crítica · venció hace 3 días/); assert.match(el.innerHTML, /data-d="1">Mañana/); assert.match(el.innerHTML, /data-d="7">En 1 semana/);
   assert.ok(el.innerHTML.indexOf("Primero esto") < el.innerHTML.indexOf("<h3>✅") || el.innerHTML.indexOf("Primero esto") < el.innerHTML.indexOf("Tareas</h3>"), "va antes que la tarjeta del módulo");
   assert.doesNotMatch(el.innerHTML.split("Primero esto")[1].split("</section>")[1] || "", /Vencida/, "no se repite en la tarjeta de Tareas");
   el.onclick({target: {closest: () => ({dataset: {a: "pos", i: "0", d: "1"}})}}); assert.equal(T[0].f, SB.u.sumar(h, 1));

@@ -7,7 +7,7 @@ const PREF = "second-brain-";                          // todas las cachés de E
 const V = PREF + "v" + VERSION;
 const BASE = (() => { try { return new URL("./", self.location.href).pathname; } catch (e) { return "/"; } })();   // la carpeta de esta app (por ej. /Second-Brain/): este service worker no toca nada fuera de ella
 const AV = "sb-avisos";                               // aquí se guardan los próximos avisos (no se borra al actualizar)
-const SHELL = ["./", "./version.js", "./fuentes.css", "./core.js", "./sync.js", "./seguridad.js", "./ia.js", "./instalar.js", "./modulos/lista.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"].concat((self.SB_ARCHIVOS || []).map(f => "./" + f));
+const SHELL = ["./", "./version.js", "./fuentes.css", "./core.js", "./sync.js", "./seguridad.js", "./ia.js", "./chequeo.js", "./push.js", "./instalar.js", "./modulos/lista.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"].concat((self.SB_ARCHIVOS || []).map(f => "./" + f));
 const fresco = u => /\/(index\.html|version\.js)?$/.test(u.pathname);   // la página y version.js: siempre se pide a internet primero
 
 self.addEventListener("install", e => {
@@ -23,7 +23,8 @@ self.addEventListener("fetch", e => {
   if (r.method !== "GET") return;
   const u = new URL(r.url);
   if (u.origin !== location.origin) return;            // Google, Microsoft y demás: no se tocan
-  if (!u.pathname.startsWith(BASE)) return;            // otra app del mismo dominio (otra carpeta): no se toca
+  if (!u.pathname.startsWith(BASE)) return;
+  if (u.pathname.startsWith(BASE + "api/")) return;   // el servidor de avisos nunca se guarda en caché            // otra app del mismo dominio (otra carpeta): no se toca
   if (r.mode === "navigate" || fresco(u)) {             // la página y version.js: primero internet (revalidando), y si no hay, la guardada
     const clave = r.mode === "navigate" ? "./" : r;
     // primero internet, pero con tope: si en 1,5 segundos no respondió (señal mala), se abre con la copia guardada y la red sigue por detrás actualizándola
@@ -76,6 +77,11 @@ async function revisarAvisos() {
   for (const a of p) { await self.registration.showNotification(a.titulo, {body: a.cuerpo, icon: "icon-192.png", badge: "icon-192.png", tag: a.key}); ya.push(a.key); }
   if (p.length) await guardarAv("avisados.json", ya.slice(-80));
 }
+self.addEventListener("push", e => {
+  let a; try { a = e.data.json(); } catch (x) { return; }
+  e.waitUntil(Promise.all([self.registration.showNotification(a.titulo, {body: a.cuerpo, icon: "icon-192.png", badge: "icon-192.png", tag: a.key}),
+    leerAv("avisados.json", []).then(ya => guardarAv("avisados.json", ya.concat(a.key).slice(-80)))]));
+});
 self.addEventListener("periodicsync", e => { if (e.tag === "avisos") e.waitUntil(revisarAvisos()); });
 self.addEventListener("message", e => {
   if (e.data && e.data.tipo === "actualizar") { self.skipWaiting(); return; }   // botón «Actualizar» de la app

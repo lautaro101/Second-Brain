@@ -215,6 +215,7 @@ body{padding:0 0 40px var(--sw)}
 #navmods .nmi{width:22px;text-align:center;flex:none}#navmods .nmt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #navmods .ins{position:static;flex:none;min-width:20px;height:20px;line-height:20px;font-size:.7rem}
 }
+.chq{list-style:none;padding:0;margin:0}.chq li{display:flex;gap:.6rem;padding:.4rem 0}.chq .tx{flex:1}.chq small{display:block}
 </style>
 </head>
 <body>
@@ -283,6 +284,8 @@ window.APP_VERSION = window.APP_VERSION || "sin versión";
 <script src="sync.js"></script>
 <script src="seguridad.js"></script>
 <script src="ia.js"></script>
+<script src="chequeo.js"></script>
+<script src="push.js"></script>
 <script>if (window.SB_INST) SB_INST.ajustes(window.SB);</script>
 <script>
 /* Primero se abren los datos guardados (IndexedDB); después se carga cada módulo por separado: si uno no llega o falla, los demás arrancan igual. */

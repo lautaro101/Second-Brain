@@ -214,22 +214,25 @@ function abrirCaptura() {
 
 /* ---------- Reglas del Inbox: lo que escribís se ordena solo ----------
    Una regla: {id, tipo: "e" empieza con | "c" contiene, p: palabras separadas por coma, d: id del módulo destino}. Gana la primera que coincide; las nuevas van arriba.
-   Se comparan sin mayúsculas ni tildes y por palabra entera ("comprar" no atrapa "comprarme"). Las reglas se guardan en este dispositivo (como los módulos activos). */
+   Se comparan sin mayúsculas ni tildes y por palabra entera ("comprar" no atrapa "comprarme"). Las reglas viajan con la sincronización (unidad «menu»). */
 const REGLAS_BASE = [
-  {id: "b1", tipo: "e", p: "comprar, pagar, llamar, entregar, renovar, arreglar, sacar turno, recordar", d: "tareas"},
-  {id: "b2", tipo: "e", p: "idea", d: "notas"}, {id: "b3", tipo: "c", p: "#idea, #nota", d: "notas"},
-  {id: "b4", tipo: "e", p: "hoy me, hoy fue, hoy aprendí, me sentí", d: "diario"}, {id: "b5", tipo: "c", p: "#diario", d: "diario"},
-  {id: "b6", tipo: "e", p: "gasto, gasté, ingreso, cobré", d: "finanzas"}
+  {id: "a6", tipo: "e", p: "comprar, pagar, llamar, entregar, renovar, arreglar, sacar turno, recordar", d: "tareas"},
+  {id: "a5", tipo: "e", p: "idea", d: "notas"}, {id: "a4", tipo: "c", p: "#idea, #nota", d: "notas"},
+  {id: "a3", tipo: "e", p: "hoy me, hoy fue, hoy aprendí, me sentí", d: "diario"}, {id: "a2", tipo: "c", p: "#diario", d: "diario"},
+  {id: "a1", tipo: "e", p: "gasto, gasté, ingreso, cobré", d: "finanzas"}
 ];
-const reglas = () => { const c = cfg(); return Array.isArray(c.reglas) ? c.reglas : REGLAS_BASE.map(r => ({...r})); };
-const guardarReglas = r => { const c = cfg(); c.reglas = r; poner("sb_cfg", c); };
+const idNuevo = id => /^b[1-6]$/.test(id) ? "a" + (7 - id[1]) : id;   // ids de las reglas básicas de versiones anteriores
+const reglas = () => { const c = cfg(); return (Array.isArray(c.reglas) ? c.reglas : REGLAS_BASE).map(r => ({...r, id: idNuevo(r.id)})); };
+const guardarReglas = r => { const c = cfg(); c.reglas = r; poner("sb_cfg", c); avisarGuardado("menu"); };
+const agregarRegla = (tipo, p, d) => guardarReglas([{id: SB.u.uid(), tipo: tipo === "c" ? "c" : "e", p, d}, ...reglas()]);
+const borrarRegla = id => guardarReglas(reglas().filter(r => r.id !== id));
 const coincide = (t, tipo, p) => { if (!p) return false; const q = p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); return new RegExp((tipo === "e" ? "^" : "(^|[^a-z0-9])") + q + "($|[^a-z0-9])").test(t); };
 const reglaPara = texto => { const t = norm(texto).trim(), off = cfg().off;
   return reglas().find(r => { const m = SB.mods[r.d]; return m && m.captura && !off.includes(r.d) && String(r.p).split(",").some(p => coincide(t, r.tipo, norm(p).trim())); }) || null; };
 const rutear = texto => { const r = reglaPara(texto), m = r && SB.mods[r.d]; if (!m) return null;
   try { m.captura.guardar(texto); return m; } catch (e) { SB.fallos[m.id + ".captura"] = e.message; return null; } };
 const ordenarInbox = () => { const resto = []; let n = 0; inbox().slice().forEach(x => { if (rutear(x.t)) n++; else resto.push(x); }); if (n) ponerInbox(resto); return n; };
-SB.reglas = {regla: reglaPara, rutear, ordenar: ordenarInbox, lista: reglas, auto: () => cfg().auto !== false};
+SB.reglas = {regla: reglaPara, rutear, ordenar: ordenarInbox, lista: reglas, agregar: agregarRegla, borrar: borrarRegla, auto: () => cfg().auto !== false};
 const reglasHtml = () => { const rs = reglas(), d = destinos(), off = cfg().off;
   return `<section class="card"><h3>${ic("🪄")}Ordenar solo</h3><label class="fila"><input type="checkbox" data-c="auto"${cfg().auto === false ? "" : " checked"}><span class="tx">Ordenar al capturar<small>Si lo que escribís coincide con una regla, va directo a su módulo</small></span></label>
     ${rs.map(r => { const m = SB.mods[r.d]; return `<div class="fila"><span class="tx">${r.tipo === "e" ? "Empieza con" : "Contiene"} «${esc(r.p)}»<small>→ ${m ? m.icono + " " + esc(m.captura ? m.captura.etiqueta : m.nombre) + (off.includes(r.d) ? " (módulo apagado)" : "") : "módulo no disponible"}</small></span><button class="x" data-a="r-del" data-id="${esc(r.id)}" aria-label="Borrar regla">✕</button></div>`; }).join("")}
@@ -335,12 +338,12 @@ function pInbox(el) {
   const inb = inbox(), d = destinos();
   el.innerHTML = (inb.length ? `<div class="fila-b"><button data-a="r-ordenar">🪄 Ordenar con las reglas</button></div>` + inb.map(x => `<div class="card"><p class="tx">${esc(x.t)}</p><div class="fila-b">${d.map(m => `<button data-a="mover" data-id="${esc(x.id)}" data-m="${esc(m.id)}">${m.icono} ${esc(m.captura.etiqueta)}</button>`).join("")}<button class="x" data-a="del" data-id="${esc(x.id)}">Borrar</button></div></div>`).join("") : `<p class="vacio">Inbox vacío 🎉</p>`) + reglasHtml();
   eventos(el, {
-    c: (a, n) => { if (a === "auto") { const k = cfg(); k.auto = n.checked; poner("sb_cfg", k); } },
-    f: (a, f) => { const p = f.p.value.trim(); if (!p || !f.d.value) return; const r = reglas().slice(); r.unshift({id: SB.u.uid(), tipo: f.tipo.value === "c" ? "c" : "e", p, d: f.d.value}); guardarReglas(r); pintar(); },
+    c: (a, n) => { if (a === "auto") { const k = cfg(); k.auto = n.checked; poner("sb_cfg", k); avisarGuardado("menu"); } },
+    f: (a, f) => { const p = f.p.value.trim(); if (!p || !f.d.value) return; agregarRegla(f.tipo.value, p, f.d.value); pintar(); },
     a: (a, n) => {
       if (a === "r-ordenar") { const k = ordenarInbox(); SB.aviso(k ? (k === 1 ? "1 cosa ordenada" : k + " cosas ordenadas") : "Ninguna coincidió con las reglas"); return pintar(); }
-      if (a === "r-del") { guardarReglas(reglas().filter(r => r.id !== n.dataset.id)); return pintar(); }
-      if (a === "r-base") { if (confirm("¿Volver a las reglas básicas? Se pierden las que agregaste.")) { const k = cfg(); delete k.reglas; poner("sb_cfg", k); } return pintar(); }
+      if (a === "r-del") { borrarRegla(n.dataset.id); return pintar(); }
+      if (a === "r-base") { if (confirm("¿Volver a las reglas básicas? Se pierden las que agregaste.")) { const k = cfg(); delete k.reglas; poner("sb_cfg", k); avisarGuardado("menu"); } return pintar(); }
       const l = inbox(), i = l.findIndex(x => x.id === n.dataset.id); if (i < 0) return;
       if (a === "mover") { const m = SB.mods[n.dataset.m]; try { m.captura.guardar(l[i].t); } catch (e) { SB.fallos[m.id + ".captura"] = e.message; return; } }
       l.splice(i, 1); ponerInbox(l); pintar();
@@ -359,7 +362,7 @@ function pBuscar(el) {
 }
 /* ---------- Menú principal: grupos, favoritos y números ----------
    Un módulo puede declarar `grupo` ("dia", "est", "salud", "din", "mas" o "sis") y, si quiere, `insignia()` (un número o {n, alerta}).
-   Sin `insignia`, el número es lo que ese módulo tiene pendiente en Hoy (los ítems de su hoy() con hecho: false). Los favoritos se guardan en este dispositivo, como los módulos activos. */
+   Sin `insignia`, el número es lo que ese módulo tiene pendiente en Hoy (los ítems de su hoy() con hecho: false). Los favoritos viajan con la sincronización; los módulos activos no. */
 const GRUPOS = [["dia", "Día a día"], ["est", "Estudio y trabajo"], ["salud", "Salud"], ["din", "Dinero y fechas"], ["mas", "Más herramientas"], ["sis", "Sistema"]];
 const GRUPO_DE = {notas: "dia", tareas: "dia", habitos: "dia", diario: "dia", estudio: "est", programacion: "est", tarjetas: "est", lectura: "est", objetivos: "est", entrenamiento: "salud", finanzas: "din", fechas: "din", colecciones: "mas", papelera: "sis"};
 const FAV_BASE = ["inbox", "tareas", "habitos", "notas"];   // hasta que elijas los tuyos
@@ -378,7 +381,15 @@ const favIds = () => { const c = cfg(); return Array.isArray(c.fav) ? c.fav.filt
 const favoritos = E => { E = E || entradas(); return favIds().map(id => E.find(e => e.id === id)).filter(Boolean); };
 const grupos = (E, sinFav) => { E = E || entradas(); const f = sinFav ? new Set(favoritos(E).map(e => e.id)) : null;   // sinFav: sin repetir los que ya están fijados arriba
   return GRUPOS.map(([id, nombre]) => ({id, nombre, items: E.filter(e => e.grupo === id && !(f && f.has(e.id)))})).filter(g => g.items.length); };
-const guardarFav = a => { const c = cfg(); c.fav = a; poner("sb_cfg", c); };
+const guardarFav = a => { const c = cfg(); c.fav = a; poner("sb_cfg", c); avisarGuardado("menu"); };
+/* Lo del menú que se sincroniza: reglas, favoritos y «ordenar solo». Lo que llega se valida; lo que tenga forma rara se descarta. */
+const esRegla = r => !!r && ["id", "p", "d"].every(k => typeof r[k] === "string") && (r.tipo === "e" || r.tipo === "c");
+SB.menuDatos = {leer: () => ({reglas: reglas(), fav: favIds(), auto: cfg().auto !== false}),
+  poner: d => { if (!d || typeof d !== "object") return; const c = cfg();
+    if (Array.isArray(d.reglas)) c.reglas = d.reglas.filter(esRegla).map(r => ({id: r.id, tipo: r.tipo, p: r.p, d: r.d}));
+    if (Array.isArray(d.fav)) c.fav = d.fav.filter(x => typeof x === "string");
+    if (typeof d.auto === "boolean") c.auto = d.auto;
+    poner("sb_cfg", c); }};
 const alternarFav = id => { const a = favIds(), i = a.indexOf(id); if (i >= 0) a.splice(i, 1); else a.push(id); guardarFav(a); };
 const moverFav = (id, d) => {   // cambia de lugar con el favorito que se ve al lado (aunque haya uno apagado en el medio)
   const a = favIds(), vis = favoritos().map(e => e.id), i = vis.indexOf(id), v = vis[i + (d < 0 ? -1 : 1)]; if (i < 0 || v === undefined) return;
@@ -423,6 +434,7 @@ SB.armarAvisos = armarAvisos;
 function enviarAvisos() { try {
   const ev = armarAvisos();
   const c = navigator.serviceWorker && navigator.serviceWorker.controller; if (c) c.postMessage({tipo: "avisos", eventos: ev});
+  if (SB.push) SB.push.sincronizar(ev);
 } catch (e) {} }
 function pAjustes(el) {
   const c = cfg(), fal = Object.keys(SB.fallos), cps = leer("sb_copias", []);
@@ -442,7 +454,8 @@ function pAjustes(el) {
   const ext = $("ext"); SB.secciones.forEach(f => { try { const d = document.createElement("div"); ext.appendChild(d); f(d); } catch (e) { SB.fallos["ajustes"] = e.message; } });
   const mb = n => (n / 1048576).toFixed(n < 1048576 * 10 ? 1 : 0).replace(".", ",") + " MB";
   try { const st = navigator.storage; if (st && st.estimate) st.estimate().then(e => { const x = $("espacio"); if (x) x.textContent = "Ocupás " + mb(e.usage || 0) + " de unos " + mb(e.quota || 0) + " disponibles. " + (SB.almacen.motor() === "indexeddb" ? "Tus datos se guardan en IndexedDB." : "Este navegador solo permite localStorage (unos 5 MB)."); }).catch(() => {}); else $("espacio").textContent = SB.almacen.motor() === "indexeddb" ? "Tus datos se guardan en IndexedDB." : "Tus datos se guardan en localStorage (unos 5 MB)."; } catch (e) {}
-  const restaurar = d => SB.almacen.reemplazar(d).then(() => location.reload()).catch(() => alert("No se pudo restaurar."));
+  const resguardar = async () => { copia("antes de restaurar"); if (SB.copiaPend) { if (SB.seg && SB.seg.cifrarCopias) await SB.seg.cifrarCopias(); else SB.volcarCopia(); } };   // red de seguridad antes de pisar los datos
+  const restaurar = d => resguardar().then(() => SB.almacen.reemplazar(d)).then(() => location.reload()).catch(() => alert("No se pudo restaurar."));
   eventos(el, {
     c: (a, n, e) => { if (a === "mod") { const k = cfg(); k.off = k.off.filter(x => x !== n.dataset.id); if (!n.checked) k.off.push(n.dataset.id); poner("sb_cfg", k); pintar(); }
       if (a === "avx") { const k = cfg(); k.avx = k.avx || {}; k.avx[n.dataset.k] = n.checked; poner("sb_cfg", k); enviarAvisos(); }
