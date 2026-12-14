@@ -8,6 +8,7 @@
    Un solo reto activo por vez; los terminados quedan en el historial con su balance.
    Detección (1.46.0): si ese día terminaste una sesión en Entrenamiento, escribiste algo bueno en el Diario, estudiaste en Estudio o anotaste avance en Lectura, el pilar muestra una sugerencia
    para marcarlo con un toque; nunca se marca solo. Desde 1.47.0 Cuerpo también sugiere un hábito de caminar marcado ese día (Hábitos).
+   Desde 1.49.0 los minutos practicados en Idiomas suman a los de Estudio para sugerir Saber (salvo que Saber sea solo lectura).
    Desde 1.48.0: pil pilares elegidos (c, a, u, s y «o» = pilar propio con on nombre, of texto completo, om texto mínimo; por defecto los cuatro; mínimo 2). Un día queda logrado con 2 de 3, 3 de 4 o 4 de 5 (con 2 pilares, los dos).
    Las reglas de tema, Saber, fuerza y turno pesado se pueden cambiar durante el reto y valen desde hoy: lo que había hasta ayer queda en ant [{hasta, fz, pes, tema, sab, lib}] y cam cuenta los cambios. Duración, faltas permitidas y pilares no se cambian.
    Hoy (1.47.0): un ítem por pilar que se tilda desde ahí, el aviso del chequeo semanal pendiente y, al terminar los días, un recordatorio de cerrar el reto. */
@@ -59,9 +60,10 @@ const detectado = (r, f) => { const out = {}, c = leer(r, f).c, S = SEM[semana(r
   if (!c.c && !out.c) { const H = SB.datos("habitos"), x = H && Array.isArray(H.h) ? H.h.find(y => y && y.h && y.h[f] && /camin/.test(norm(y.n || ""))) : null; if (x) out.c = {v: tareas(r, f).pesado ? "m" : "f", t: "marcaste «" + x.n + "» en Hábitos"}; }
   const Di = SB.datos("diario"); if (!c.a && Di && Di.e && Di.e[f] && Di.e[f].g) out.a = {v: "m", t: "anotaste algo bueno en el Diario"};
   if (!c.s) { const Es = SB.datos("estudio"), L = SB.datos("lectura");
-    const min = q.sab !== "l" && Es && Array.isArray(Es.s) ? Es.s.filter(x => x && x.f === f).reduce((t, x) => t + (+x.min || 0), 0) : 0;
+    const mEs = q.sab !== "l" && Es && Array.isArray(Es.s) ? Es.s.filter(x => x && x.f === f).reduce((t, x) => t + (+x.min || 0), 0) : 0, Id = SB.datos("idiomas");
+    const mId = q.sab !== "l" && Id && Array.isArray(Id.s) ? Id.s.filter(x => x && x.f === f).reduce((t, x) => t + (+x.min || 0), 0) : 0, min = mEs + mId, dnd = [mEs ? "Estudio" : "", mId ? "Idiomas" : ""].filter(Boolean).join(" e ");
     const lec = q.sab !== "e" && L && Array.isArray(L.h) ? L.h.filter(x => x && x.f === f && (!q.lib || q.sab !== "l" || x.l === q.lib)).length : 0;
-    if (min >= S.est) out.s = {v: "f", t: "estudiaste " + min + " minutos en Estudio"}; else if (min >= 10) out.s = {v: "m", t: "estudiaste " + min + " minutos en Estudio"}; else if (lec) out.s = {v: "m", t: "anotaste avance de lectura en Lectura"}; }
+    if (min >= S.est) out.s = {v: "f", t: "estudiaste " + min + " minutos en " + dnd}; else if (min >= 10) out.s = {v: "m", t: "estudiaste " + min + " minutos en " + dnd}; else if (lec) out.s = {v: "m", t: "anotaste avance de lectura en Lectura"}; }
   const ks = pils(r).map(p => p[0]); Object.keys(out).forEach(k => { if (!ks.includes(k)) delete out[k]; });
   return out; };
 const hechos = (r, f) => pils(r).filter(p => leer(r, f).c[p[0]]).length;
