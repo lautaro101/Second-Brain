@@ -7,7 +7,7 @@ const PREF = "second-brain-";                          // todas las cachés de E
 const V = PREF + "v" + VERSION;
 const BASE = (() => { try { return new URL("./", self.location.href).pathname; } catch (e) { return "/"; } })();   // la carpeta de esta app (por ej. /Second-Brain/): este service worker no toca nada fuera de ella
 const AV = "sb-avisos";                               // aquí se guardan los próximos avisos (no se borra al actualizar)
-const SHELL = ["./", "./version.js", "./fuentes.css", "./core.js", "./sync.js", "./seguridad.js", "./ia.js", "./chequeo.js", "./push.js", "./instalar.js", "./modulos/lista.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"].concat((self.SB_ARCHIVOS || []).map(f => "./" + f));
+const SHELL = ["./", "./version.js", "./fuentes.css", "./core.js", "./sync.js", "./seguridad.js", "./chequeo.js", "./push.js", "./instalar.js", "./modulos/lista.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"].concat((self.SB_ARCHIVOS || []).map(f => "./" + f));
 const fresco = u => /\/(index\.html|version\.js)?$/.test(u.pathname);   // la página y version.js: siempre se pide a internet primero
 
 self.addEventListener("install", e => {
@@ -85,7 +85,10 @@ self.addEventListener("push", e => {
 self.addEventListener("periodicsync", e => { if (e.tag === "avisos") e.waitUntil(revisarAvisos()); });
 self.addEventListener("message", e => {
   if (e.data && e.data.tipo === "actualizar") { self.skipWaiting(); return; }   // botón «Actualizar» de la app
-  if (e.data && e.data.tipo === "avisos") e.waitUntil(guardarAv("avisos.json", e.data.eventos || []).then(revisarAvisos));
+  if (e.data && e.data.tipo === "avisos") {   // al terminar, contesta cuáles ya mostró: la página se lo pasa al servidor para que no mande el mismo aviso otra vez
+    const puerto = e.ports && e.ports[0];
+    e.waitUntil(guardarAv("avisos.json", e.data.eventos || []).then(revisarAvisos).catch(() => {}).then(() => leerAv("avisados.json", [])).then(ya => { if (puerto) puerto.postMessage({ya}); }));
+  }
   if (e.data && e.data.tipo === "prueba" && self.Notification && Notification.permission === "granted") e.waitUntil(self.registration.showNotification("Así te avisa Second Brain", {body: "Cuando una tarea venza hoy o mañana, vas a ver un mensaje como este.", icon: "icon-192.png", tag: "prueba"}));
 });
 self.addEventListener("notificationclick", e => {

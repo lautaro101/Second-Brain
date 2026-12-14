@@ -33,7 +33,7 @@ function preparar({datos = {}, extra = {}} = {}) {
   vm.runInContext(leer("core.js"), ctx); ctx.SB.pintar = () => {};   // sin pantalla: repintar no hace nada
   vm.runInContext(leer("sync.js"), ctx);
   vm.runInContext(leer("seguridad.js"), ctx); if (ctx.SB.seg) { ctx.SB.seg.config.iter = 1000; ctx.SB.seg.config.iterPin = 1000; }   // pocas vueltas para que las pruebas vayan rápido
-  vm.runInContext(leer("ia.js"), ctx); vm.runInContext(leer("chequeo.js"), ctx);
+  vm.runInContext(leer("chequeo.js"), ctx);
   return {ctx, SB: ctx.SB, ls};
 }
 function cargar(ctx, archivos) {
@@ -51,17 +51,17 @@ const modulo = (id, extra = "") => ({nombre: id, codigo: `SB.registrar(Object.as
 const J = x => JSON.parse(JSON.stringify(x));   // los objetos del núcleo viven en otro contexto: se copian para compararlos
 const dormir = ms => new Promise(ok => setTimeout(ok, ms));
 // El service worker (sw.js) corre en un contexto aislado: no hace falta navegador.
-function abrirSW({red, copia} = {}) {
-  let manejador; const guardado = {put: async () => {}};
+function abrirSW({red, copia, caches, Response: Resp} = {}) {
+  let manejador; const oyentes = {}, guardado = {put: async () => {}};
   const ctx = {
-    self: {addEventListener: (t, f) => { if (t === "fetch") manejador = f; }, registration: {}, clients: {claim: async () => {}}, skipWaiting() {}},
+    self: {addEventListener: (t, f) => { if (t === "fetch") manejador = f; oyentes[t] = f; }, registration: {}, clients: {claim: async () => {}}, skipWaiting() {}},
     importScripts() {}, location: {origin: "https://prueba.test", href: "https://prueba.test/Second-Brain/sw.js"}, URL, setTimeout, clearTimeout, Promise, console,
-    Request: class { constructor(u) { this.url = u.url || u; this.mode = u.mode || "navigate"; } }, Response: class {},
+    Request: class { constructor(u) { this.url = u.url || u; this.mode = u.mode || "navigate"; } }, Response: Resp || class {},
     fetch: red || (() => Promise.reject(new Error("sin red"))),
-    caches: {open: async () => guardado, match: async () => copia, keys: async () => [], delete: async () => true},
+    caches: caches || {open: async () => guardado, match: async () => copia, keys: async () => [], delete: async () => true},
   };
   ctx.self.location = ctx.location; ctx.window = ctx.self;
   vm.createContext(ctx); vm.runInContext(leer("sw.js"), ctx);
-  return {ctx, manejador, avisosPendientes: ctx.avisosPendientes};
+  return {ctx, manejador, oyentes, avisosPendientes: ctx.avisosPendientes};
 }
 module.exports = {RAIZ, leer, abrirSW, abrir, abrirIDB, fakeIDB, modulo, almacen, J, dormir};

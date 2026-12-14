@@ -8,12 +8,13 @@ const guardar = c => { try { localStorage.setItem(K, JSON.stringify(c)); } catch
 const api = async (ruta, clave, cuerpo, method) => { const r = await fetch("./api/" + ruta, {method: method || (cuerpo ? "POST" : "GET"), headers: {authorization: "Bearer " + clave}, body: cuerpo && JSON.stringify(cuerpo)});
   if (!r.ok) throw new Error(r.status === 401 ? "Clave incorrecta." : "El servidor de avisos no respondió (" + r.status + ")."); return r.json(); };
 const suscripcion = async () => (await navigator.serviceWorker.ready).pushManager.getSubscription();
-let ultimos = [], enviado = "";
-async function sincronizar(ev) {
+let ultimos = [], enviado = "", yaLocal = [];
+async function sincronizar(ev, ya) {
   if (ev) ultimos = ev;
+  if (Array.isArray(ya)) yaLocal = [...new Set(yaLocal.concat(ya.filter(x => typeof x === "string")))].slice(-80);   // avisos que el teléfono ya mostró
   const c = leer(); if (!c.clave) return;
   try { const s = await suscripcion(); if (!s) return;
-    const d = {sub: s.toJSON(), eventos: ultimos, hora: c.hora, offset: new Date().getTimezoneOffset()}, t = JSON.stringify(d);
+    const d = {sub: s.toJSON(), eventos: ultimos, ya: yaLocal, hora: c.hora, offset: new Date().getTimezoneOffset()}, t = JSON.stringify(d);
     if (t !== enviado) { await api("push", c.clave, d); enviado = t; }   // solo si cambió algo
     delete SB.fallos["push.js"];   // si andaba mal y ahora anda, la tarjeta «Con problemas» se va sola
   } catch (e) {

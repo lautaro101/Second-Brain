@@ -1,8 +1,12 @@
 /* ÚNICO lugar donde cambiás la versión de Second Brain.
    Para publicar algo nuevo: cambiá APP_VERSION y agregá arriba de APP_HISTORIAL una línea de qué cambió. Subí este archivo junto con index.html y sw.js. */
-self.APP_VERSION = "1.44.1";
-self.APP_NOVEDADES = "Arreglos: los avisos con la app cerrada ya no dejan «Con problemas» en Ajustes cuando no hay internet (y se limpia solo al volver), y un dispositivo con error ya no frena los avisos de los demás.";
+self.APP_VERSION = "1.47.0";
+self.APP_NOVEDADES = "Retos más a mano: en Hoy ahora cada pilar del reto se tilda desde ahí con un toque (y si la app detectó algo, lo dice), el chequeo semanal pendiente aparece en Hoy y en la revisión semanal, y cuando terminan los días te recuerda cerrar el reto (en Hoy y con un aviso) en vez de esperar a que entres. Además, Cuerpo sugiere marcarse si ese día marcaste un hábito de caminar en Hábitos.";
 self.APP_HISTORIAL = [
+  ["1.47.0", "Retos más a mano: en Hoy ahora cada pilar del reto se tilda desde ahí con un toque (y si la app detectó algo, lo dice), el chequeo semanal pendiente aparece en Hoy y en la revisión semanal, y cuando terminan los días te recuerda cerrar el reto (en Hoy y con un aviso) en vez de esperar a que entres. Además, Cuerpo sugiere marcarse si ese día marcaste un hábito de caminar en Hábitos."],
+  ["1.46.0", "Retos mejorado: en Saber podés elegir estudio, lectura (con un libro de tu módulo Lectura) o cualquiera de los dos. Si ese día terminaste una sesión de Entrenamiento, anotaste algo bueno en el Diario, estudiaste o anotaste avance de lectura, el reto te sugiere marcar el pilar con un toque (nunca se marca solo). El balance suma gráficos de energía y ánimo día a día y lo que terminaste cada semana."],
+  ["1.45.0", "Retos: un programa serio de 15 o 30 días con cuatro pilares (cuerpo, ánimo, autoestima y saber). Medís cómo estás el día 0 y al terminar, tenés faltas permitidas, versión mínima para los días de turno pesado, chequeo semanal y un balance final con botón para convertirlo en hábitos."],
+  ["1.44.2", "Se saca la IA local (Ollama): ya no hay sección «IA local» en Ajustes ni botones de IA en Tarjetas y Estudio. Resumir y la guía para desarrollar siguen andando sin IA. Además, los avisos con la app cerrada ya no suenan dos veces: el teléfono le cuenta al servidor cuáles ya mostró."],
   ["1.44.1", "Arreglos: los avisos con la app cerrada ya no dejan «Con problemas» en Ajustes cuando no hay internet (y se limpia solo al volver), y un dispositivo con error ya no frena los avisos de los demás."],
   ["1.44.0", "Avisos con la app cerrada (Ajustes → Avisos con la app cerrada; requiere publicarla en Cloudflare) y copia automática antes de restaurar un archivo."],
   ["1.43.0", "Recuperadas tres funciones: Ajustes → «Estado de la app», tareas Críticas y Vencidas según los días de atraso, y sincronización entre dispositivos de reglas del Inbox, favoritos y «ordenar solo»."],

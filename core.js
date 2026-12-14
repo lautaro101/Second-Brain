@@ -433,8 +433,13 @@ function armarAvisos() { const ev = []; activos().forEach(m => { const a = segur
 SB.armarAvisos = armarAvisos;
 function enviarAvisos() { try {
   const ev = armarAvisos();
-  const c = navigator.serviceWorker && navigator.serviceWorker.controller; if (c) c.postMessage({tipo: "avisos", eventos: ev});
-  if (SB.push) SB.push.sincronizar(ev);
+  const c = navigator.serviceWorker && navigator.serviceWorker.controller, sinc = ya => { if (SB.push) SB.push.sincronizar(ev, ya); };
+  if (!c) return sinc([]);
+  if (typeof MessageChannel !== "function") { c.postMessage({tipo: "avisos", eventos: ev}); return sinc([]); }
+  // el service worker contesta cuáles avisos ya mostró; así el servidor no manda el mismo otra vez (si no contesta en 3 s, se sincroniza igual)
+  const ch = new MessageChannel(); let listo = false, espera; const fin = ya => { if (listo) return; listo = true; clearTimeout(espera); try { ch.port1.close(); } catch (e) {} sinc(Array.isArray(ya) ? ya : []); };
+  ch.port1.onmessage = m => fin(m.data && m.data.ya); espera = setTimeout(fin, 3000);
+  c.postMessage({tipo: "avisos", eventos: ev}, [ch.port2]);
 } catch (e) {} }
 function pAjustes(el) {
   const c = cfg(), fal = Object.keys(SB.fallos), cps = leer("sb_copias", []);

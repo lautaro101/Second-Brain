@@ -17,7 +17,7 @@ export default {
     if (req.method === "DELETE") { await env.AVISOS.delete(k); return resp({ok: 1}); }
     if (u.pathname === "/api/probar") { const r = await enviar(d.sub, {titulo: "Second Brain", cuerpo: "Las notificaciones funcionan.", key: "prueba"}, jwk, contacto(env)); return resp({ok: r.ok, estado: r.status}, r.ok ? 200 : 502); }
     const antes = (await env.AVISOS.get(k, "json")) || {};
-    await env.AVISOS.put(k, JSON.stringify({sub: d.sub, eventos: (Array.isArray(d.eventos) ? d.eventos : []).slice(0, 200), hora: Number(d.hora) || 0, offset: Number(d.offset) || 0, ya: antes.ya || []}));
+    await env.AVISOS.put(k, JSON.stringify({sub: d.sub, eventos: (Array.isArray(d.eventos) ? d.eventos : []).slice(0, 200), hora: Number(d.hora) || 0, offset: Number(d.offset) || 0, ya: [...new Set((antes.ya || []).concat((Array.isArray(d.ya) ? d.ya : []).filter(x => typeof x === "string")))].slice(-80)}));
     return resp({ok: 1});
   },
   async scheduled(_, env) {
