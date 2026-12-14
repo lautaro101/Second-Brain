@@ -99,7 +99,7 @@ const clic = (el, dataset, extra) => el.onclick({target: {closest: () => Object.
 const envio = (el, f, campos, extra) => el.onsubmit({preventDefault() {}, target: {closest: () => Object.assign({dataset: Object.assign({f}, extra || {}), elements: Object.fromEntries(Object.entries(campos).map(([k, v]) => [k, {value: v}]))})}});
 
 test("pantalla: sin reto muestra la explicación, el punto de partida y empieza el reto con lo elegido", () => {
-  const p = P(), el = montar(p), h = el.innerHTML; assert.match(h, /Reto de 15 o 30 días/); assert.match(h, /Tu punto de partida/); assert.match(h, /no se cambian después/); assert.match(h, /Empezar hoy/);
+  const p = P(), el = montar(p), h = el.innerHTML; assert.match(h, /Reto de 15 o 30 días/); assert.match(h, /Tu punto de partida/); assert.match(h, /no se cambian/); assert.match(h, /Empezar hoy/);
   clic(el, {a: "bor-fz", d: "2"}, {closest: () => null}); clic(el, {a: "bor-pes", d: "6"}); assert.deepEqual(J(p.U.estado().bor.fz), [1, 3, 5, 2]); assert.deepEqual(J(p.U.estado().bor.pes), [6]);
   clic(el, {a: "bor-fz", d: "3"}); assert.deepEqual(J(p.U.estado().bor.fz), [1, 5, 2], "tocar de nuevo lo saca");
   envio(el, "reto-nuevo", {dur: "15", tema: "Algoritmos", tol: "2", e: "6", a: "7", q1: "3", q2: "4", q3: "3", q4: "4", q5: "5", mov: "20", est: "30"});
@@ -223,4 +223,61 @@ test("1.47.0: Cuerpo sugiere un hábito de caminar marcado ese día", () => {
   p.U.marcar(r, f, "c", "f"); assert.equal(p.U.detectado(r, f).c, undefined, "lo ya marcado no se sugiere");
   const q = P(), rq = reto(q, 0, {pes: [0, 1, 2, 3, 4, 5, 6]}); q.SB.datos("habitos").h.push({id: "h", n: "Caminata diaria", d: [], h: {[q.ymd()]: 1}}); assert.equal(q.U.detectado(rq, q.ymd()).c.v, "m", "en un día de turno pesado sugiere la versión mínima");
   const e = P(), re = reto(e, 0, {}); e.SB.datos("habitos").h.push({id: "h", n: "Caminar", d: [], h: {[e.ymd()]: 1}}); e.SB.datos("entrenamiento").ses.push({id: "s", f: e.ymd(), fin: 1}); assert.match(e.U.detectado(re, e.ymd()).c.t, /Entrenamiento/, "Entrenamiento tiene prioridad");
+});
+
+test("1.48.0: pilares a elección, con un pilar propio y mínimo de dos", () => {
+  const p = P(), r = p.U.crear({pil: ["c", "o"], on: "  Dormir bien ", of: "Acostarme antes de las 23", om: "", ini: p.ymd(), base: MED}), f = p.ymd();
+  assert.deepEqual(J(r.pil), ["c", "o"]); assert.equal(r.on, "Dormir bien"); assert.equal(r.om, "Acostarme antes de las 23", "sin versión mínima usa la completa");
+  assert.deepEqual(J(p.U.pils(r).map(x => x[1])), ["Cuerpo", "Dormir bien"]); assert.equal(p.U.nec(r), 2);
+  assert.equal(p.U.tareas(r, f).t.o.f, "Acostarme antes de las 23");
+  p.U.marcar(r, f, "c", "f"); assert.equal(p.U.logrado(r, f), false, "con 2 pilares hacen falta los dos"); assert.equal(p.U.marcar(r, f, "a", "f"), false, "un pilar que no es del reto no se marca");
+  p.U.marcar(r, f, "o", "f"); assert.equal(p.U.logrado(r, f), true); assert.equal(p.U.completo(r, f), true); assert.deepEqual(J(p.U.balance(r).pilar), {c: 1, o: 1});
+  const hs = p.R.hoy(); assert.equal(hs.length, 2); assert.match(hs[1].t, /Dormir bien/); assert.equal(hs[1].hecho, true);
+  [[2, 2], [3, 2], [4, 3], [5, 4]].forEach(([n, v]) => assert.equal(p.U.nec({pil: ["c", "a", "u", "s", "o"].slice(0, n), on: "x"}), v));
+  const q = P(); assert.deepEqual(J(q.U.crear({pil: ["c"]}).pil), ["c", "a", "u", "s"], "con menos de 2 vuelve a los cuatro"); const q2 = P(); assert.deepEqual(J(q2.U.crear({pil: ["c", "o"], on: " "}).pil), ["c", "a", "u", "s"], "un pilar propio sin nombre no cuenta");
+  const v = P(), viejo = v.U.crear({}); delete viejo.pil; assert.equal(v.U.pils(viejo).length, 4, "un reto viejo sin pil tiene los cuatro"); assert.equal(v.U.nec(viejo), 3);
+});
+
+test("1.48.0: sin Saber o sin Cuerpo no se detecta ni se arma ese hábito", () => {
+  const p = P(), f = p.ymd(), r = reto(p, 0, {pil: ["a", "u"]}); p.SB.datos("estudio").s.push({id: "e", m: "m", f, min: 40, c: 1}); p.SB.datos("entrenamiento").ses.push({id: "s", f, fin: 1}); p.SB.datos("diario").e[f] = {x: "", a: 0, g: "algo"};
+  assert.deepEqual(Object.keys(J(p.U.detectado(r, f))), ["a"], "solo detecta pilares del reto");
+  r.est = "f"; r.cierre = f; const H = p.SB.datos("habitos"); assert.equal(p.U.convertir(r), 1); assert.deepEqual(J(H.h.map(x => x.n)), ["Anotar 3 cosas buenas del día"]);
+  const q = P(), c = reto(q, 0, {pil: ["c", "o"], on: "Programar"}); c.est = "f"; c.cierre = q.ymd(); assert.equal(q.U.convertir(c), 3); assert.ok(q.SB.datos("habitos").h.some(x => x.n === "Programar"));
+});
+
+test("1.48.0: cambiar las reglas vale desde hoy y lo anterior queda como estaba", () => {
+  const p = P(), r = reto(p, 3, {tema: "Git", fz: [1], pes: [], sab: "m"}), hoy = p.ymd(), ayer = p.sumar(hoy, -1), dow = f => new Date(f + "T12:00:00").getDay();
+  assert.equal(p.U.editarReglas(r, {tema: "Git", fz: [1], pes: []}), false, "sin cambios no hace nada");
+  assert.equal(p.U.editarReglas(r, {tema: "Docker", pes: [dow(ayer), dow(hoy)], sab: "l", lib: "b1"}), true);
+  assert.equal(r.tema, "Docker"); assert.equal(r.sab, "l"); assert.equal(r.lib, "b1"); assert.equal(r.cam, 1); assert.equal(r.ant.length, 1); assert.equal(r.ant[0].hasta, ayer);
+  assert.equal(p.U.tareas(r, ayer).pesado, false, "ayer sigue como estaba"); assert.match(p.U.tareas(r, ayer).t.s.f, /Git/); assert.equal(p.U.tareas(r, hoy).pesado, true, "hoy ya cuenta el turno pesado"); assert.match(p.U.tareas(r, hoy).t.s.f, /lectura/);
+  p.U.editarReglas(r, {tema: "Redes", sab: "e"}); assert.equal(r.ant.length, 1, "otro cambio el mismo día no duplica el pasado"); assert.equal(r.lib, "", "con solo estudio se saca el libro"); assert.equal(r.cam, 2); assert.equal(p.U.balance(r).cam, 2);
+  const q = P(), n = reto(q, 0, {}); q.U.editarReglas(n, {fz: [2]}); assert.equal((n.ant || []).length, 0, "en el primer día no hay pasado que guardar"); assert.deepEqual(J(n.fz), [2]);
+  assert.equal(q.U.editarReglas(Object.assign({}, n, {est: "f"}), {fz: [3]}), false, "un reto terminado no se edita"); assert.equal(q.U.editarReglas(n, {fz: [3]}), true); assert.equal(n.tol, 3, "las faltas permitidas no cambian");
+});
+
+test("1.48.0: comparar retos y ver el cambio contra el anterior", () => {
+  const p = P(); assert.deepEqual(J(p.U.comparar()), []);
+  const a = reto(p, 40, {dur: 15}); a.ini = p.sumar(p.ymd(), -40); for (let i = 0; i < 15; i++) { const f = p.sumar(a.ini, i); if (i < 9) hacer(p, a, f, ["c", "a", "u"]); } a.est = "f"; a.cierre = p.sumar(a.ini, 15); a.fin = Object.assign({}, MED, {e: 7, a: 8, q: [4, 4, 4, 4, 4]});
+  const b = p.U.nuevo({dur: 15, ini: p.sumar(p.ymd(), -20), base: MED}); b.est = "x"; b.cierre = p.sumar(b.ini, 5); p.D().r.push(b);
+  const c = p.D().r.slice(); const t = p.U.comparar(); assert.equal(t.length, 2); assert.equal(t[0].id, a.id, "de más viejo a más nuevo"); assert.equal(t[0].logrados, 9); assert.equal(t[0].dE, 3); assert.equal(t[0].dA, 3); assert.equal(t[0].dQ, 20 - 12); assert.equal(t[1].dE, null, "un reto abandonado no tiene cierre");
+  assert.equal(p.U.anterior(b).id, a.id); assert.equal(p.U.anterior(a), undefined);
+  const el = montar(p); assert.match(el.innerHTML, /Comparar retos/); assert.match(el.innerHTML, /\(abandonado\)/); assert.match(el.innerHTML, /puntos menos de días logrados/);
+  clic(el, {a: "ver-bal", id: b.id}); assert.match(el.innerHTML, /Frente al reto anterior/); assert.match(el.innerHTML, /% → /);
+  const q = P(); reto(q, 0, {}); assert.equal(montar(q).innerHTML.includes("Comparar retos"), false, "con menos de dos terminados no se muestra");
+});
+
+test("1.48.0: pantalla: elegir pilares al empezar y ajustar las reglas durante el reto", () => {
+  const p = P(), el = montar(p); assert.match(el.innerHTML, /3 de los 4 pilares/);
+  clic(el, {a: "bor-pil", k: "u"}, {closest: () => null}); clic(el, {a: "bor-pil", k: "s"}); assert.deepEqual(J(p.U.estado().bor.pil), ["c", "a"]); assert.match(el.innerHTML, /2 de los 2 pilares/); assert.equal(el.innerHTML.includes('name="tema"'), false, "sin Saber no se pide el tema");
+  clic(el, {a: "bor-pil", k: "a"}); assert.deepEqual(J(p.U.estado().bor.pil), ["c", "a"], "no deja bajar de dos pilares");
+  clic(el, {a: "bor-pil", k: "o"}); assert.match(el.innerHTML, /name="on"/); assert.match(el.innerHTML, /2 de los 3 pilares/);
+  envio(el, "reto-nuevo", {dur: "30", e: "5", a: "5", q1: "3", q2: "3", q3: "3", q4: "3", q5: "3", mov: "0", est: "0"}); assert.equal(p.U.activo(), undefined, "un pilar propio sin nombre no empieza el reto");
+  envio(el, "reto-nuevo", {dur: "30", on: "Programar", of: "30 minutos de código", om: "10 minutos", e: "5", a: "5", q1: "3", q2: "3", q3: "3", q4: "3", q5: "3", mov: "0", est: "0"});
+  const r = p.U.activo(); assert.ok(r); assert.deepEqual(J(r.pil), ["c", "a", "o"]); assert.equal(r.on, "Programar"); assert.equal(r.om, "10 minutos"); assert.match(el.innerHTML, /Hoy: 0 de 3 pilares \(hacen falta 2\)/); assert.match(el.innerHTML, /30 minutos de código/);
+  assert.match(el.innerHTML, /Ajustar tema y días/); assert.equal(el.innerHTML.includes("Ajustar las reglas"), false);
+  clic(el, {a: "reg-editar"}); assert.match(el.innerHTML, /Ajustar las reglas/); assert.equal(el.innerHTML.includes('name="tema"'), false, "sin Saber no hay tema para ajustar");
+  clic(el, {a: "reg-pes", d: "6"}); clic(el, {a: "reg-fz", d: "2"}); assert.deepEqual(J(p.U.estado().ed.pes), [6]); assert.deepEqual(J(p.U.estado().ed.fz), [1, 3, 5, 2]);
+  clic(el, {a: "reg-cancelar"}); assert.equal(p.U.estado().ed, null); assert.deepEqual(J(r.pes), [], "cancelar no cambia nada");
+  clic(el, {a: "reg-editar"}); clic(el, {a: "reg-pes", d: "6"}); envio(el, "reto-reglas", {}); assert.deepEqual(J(r.pes), [6]); assert.equal(r.cam, 1); assert.equal(p.U.estado().ed, null); assert.match(el.innerHTML, /Turno pesado: S/);
 });
